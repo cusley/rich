@@ -20,6 +20,10 @@ create table if not exists public.rich_leaderboard (
 );
 
 -- 开启 RLS 并允许公开读写（与 Villages 前端直连模式一致）
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.rich_rooms to anon, authenticated;
+grant select, insert, update, delete on table public.rich_leaderboard to anon, authenticated;
+
 alter table public.rich_rooms enable row level security;
 alter table public.rich_leaderboard enable row level security;
 
