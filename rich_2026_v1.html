@@ -95,14 +95,42 @@
   #lobby {
     position: fixed; inset: 0; overflow-y: auto;
     background:
-      linear-gradient(180deg, #2779c8 0%, #4da6ec 42%, transparent 42%),
-      url('Assets/tiles/tiny-town/Tiles/tile_0000.png') 0 0 / 32px 32px;
+      linear-gradient(180deg, #1d5fa8 0%, #3e96e2 34%, #6cc0f5 44%, transparent 44%),
+      linear-gradient(rgba(12,26,18,.18), rgba(12,26,18,.28)),
+      url('Assets/tiles/modern-exteriors/modern-exteriors-lite/sprites/grass.png') 0 0 / 32px 32px;
     image-rendering: pixelated;
     display: flex; justify-content: center; padding: 24px 12px 48px;
   }
   .lobby-inner { width: min(980px, 100%); display: flex; flex-direction: column; gap: 12px; }
   .logo { text-align: center; text-shadow: 0 3px 0 #1e293b, 0 6px 12px rgba(0,0,0,.35); }
   .logo .huge { color: #fff; letter-spacing: 2px; }
+  .town-strip {
+    display: flex; justify-content: center; align-items: flex-end; gap: 6px; margin-top: 8px;
+    padding: 4px 12px 0; border-bottom: 6px solid #475569; position: relative; overflow: hidden;
+  }
+  .town-strip img.bldg { width: 84px; height: 84px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(0 3px 0 rgba(0,0,0,.35)); }
+  .town-strip img.prop { width: 32px; height: 32px; object-fit: contain; image-rendering: pixelated; }
+
+  /* ---------- Pixel Portraits & Icons ---------- */
+  .portrait {
+    display: inline-block; flex-shrink: 0;
+    background-image: url('Assets/portraits/EverFace1.0.png');
+    background-repeat: no-repeat;
+    image-rendering: pixelated;
+    border: 2px solid var(--pc, #b08a52);
+    background-color: #1e293b;
+    box-shadow: 0 2px 0 rgba(0,0,0,.55);
+  }
+  .pxicon { display: inline-block; image-rendering: pixelated; vertical-align: middle; flex-shrink: 0; }
+
+  /* ---------- Music Popover ---------- */
+  .music-wrap { position: relative; }
+  #music-menu {
+    position: fixed; right: 8px; top: 44px; width: 236px; z-index: 65;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  #music-menu .track-btn { text-align: left; width: 100%; }
+  #music-menu input[type=range] { width: 100%; accent-color: #facc15; cursor: pointer; }
   .logo .tag { display: inline-block; margin-top: 6px; background: rgba(15,23,42,.75); border: 2px solid var(--gold); color: #fde68a; padding: 2px 10px; }
   .town-strip { display: flex; justify-content: center; align-items: flex-end; gap: 4px; margin-top: 8px; }
   .seats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
@@ -134,8 +162,8 @@
   #stage {
     flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px;
     background:
-      radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 40%, rgba(0,0,0,.45) 100%),
-      url('Assets/tiles/tiny-town/Tiles/tile_0001.png') 0 0 / 32px 32px;
+      radial-gradient(circle at 50% 50%, rgba(16,28,24,.15) 35%, rgba(6,10,16,.72) 100%),
+      url('Assets/tiles/modern-exteriors/modern-exteriors-lite/sprites/grass.png') 0 0 / 32px 32px;
     image-rendering: pixelated;
     overflow: auto;
   }
@@ -204,12 +232,36 @@
     grid-row: 2 / 11; grid-column: 2 / 11;
     position: relative; overflow: hidden;
     background:
-      linear-gradient(rgba(16,32,24,.25), rgba(16,32,24,.25)),
-      url('Assets/tiles/tiny-town/Tiles/tile_0000.png') 0 0 / 32px 32px;
+      linear-gradient(180deg, rgba(20,42,32,.25) 0%, rgba(20,42,32,.08) 78%, rgba(20,42,32,.35) 100%),
+      url('Assets/tiles/modern-exteriors/modern-exteriors-lite/sprites/grass.png') 0 0 / 32px 32px;
     image-rendering: pixelated;
     border: 2px solid #3b2a1a;
-    display: flex; align-items: center; justify-content: center; padding: 10px;
+    display: flex; align-items: center; justify-content: center; padding: 10px 10px 38px;
   }
+  .city-plaza {
+    position: absolute; left: 0; right: 0; top: 0; height: 74px; pointer-events: none;
+    display: flex; justify-content: space-between; align-items: flex-end; padding: 0 10px;
+    background: linear-gradient(180deg, rgba(56,189,248,.18), transparent);
+  }
+  .city-plaza img.bldg { width: 64px; height: 64px; image-rendering: pixelated; filter: drop-shadow(0 3px 0 rgba(0,0,0,.35)); }
+  .city-plaza img.prop { width: 28px; height: 28px; image-rendering: pixelated; }
+  .road-strip {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 34px; pointer-events: none; overflow: hidden;
+    background:
+      url('Assets/tiles/modern-exteriors/modern-exteriors-lite/sprites/road_line_h.png') 0 center / 32px 32px repeat-x,
+      url('Assets/tiles/modern-exteriors/modern-exteriors-lite/sprites/asphalt.png') 0 0 / 32px 32px repeat;
+    border-top: 4px solid #cbd5e1;
+    image-rendering: pixelated;
+  }
+  .road-car {
+    position: absolute; bottom: 4px; width: 48px; height: 24px; image-rendering: pixelated;
+    filter: drop-shadow(0 2px 0 rgba(0,0,0,.45));
+  }
+  .road-car.c1 { animation: driveR 11s linear infinite; }
+  .road-car.c2 { animation: driveR 16s linear infinite -6s; bottom: 8px; }
+  .road-car.c3 { animation: driveL 13s linear infinite -3s; transform: scaleX(-1); }
+  @keyframes driveR { from { left: -60px; } to { left: calc(100% + 60px); } }
+  @keyframes driveL { from { left: calc(100% + 60px); } to { left: -60px; } }
   .decor { position: absolute; display: flex; align-items: flex-end; gap: 2px; pointer-events: none; }
   .spr-stack { display: inline-flex; flex-direction: column; line-height: 0; flex-shrink: 0; }
   #center-card {
@@ -382,6 +434,7 @@
     <span class="chip" id="hud-goal">目标 RM1,000,000</span>
     <span class="spacer"></span>
     <button class="pbtn sm blue" id="btn-speed">⏩ 1×</button>
+    <button class="pbtn sm yellow" id="btn-music" title="背景音乐">🎵</button>
     <button class="pbtn sm grey" id="btn-sound">🔊</button>
     <button class="pbtn sm yellow" id="btn-log">📜 日志<span id="log-badge" class="badge hidden">0</span></button>
     <button class="pbtn sm grey" id="btn-rules2">📖</button>
@@ -413,6 +466,16 @@
     <span class="big">📜 操作日志</span><button class="pbtn sm grey" id="log-close">✕</button>
   </div>
   <div id="log-list"></div>
+</div>
+<div id="music-menu" class="panel-dark hidden">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <span class="big">🎵 背景音乐</span>
+    <button class="pbtn sm green" id="music-toggle">开启</button>
+  </div>
+  <div style="display:flex;align-items:center;gap:6px">
+    <span>音量</span><input type="range" id="music-vol" min="0" max="100" value="35"><span id="music-vol-lbl">35%</span>
+  </div>
+  <div id="music-tracks" style="display:flex;flex-direction:column;gap:4px"></div>
 </div>
 
 <script>
@@ -590,6 +653,42 @@ const yellowTree = px => sprStack(3, 15, px);
 const houseSpr = px => sprStack(67, 86, px);
 const pieceSrc = key => `Assets/dice/boardgame/PNG/Pieces%20(${key})/piece${key}_single00.png`;
 const dieSrc = (n, red) => `Assets/dice/boardgame/PNG/Dice/die${red ? 'Red' : 'White'}${n}.png`;
+
+// PixelQuest CC0 16x16 icons
+const IQ = 'Assets/icons/pixelquest/PixelQuest-Icons-CC0/png/16x16/';
+const pxIcon = (path, px = 16) => `<img class="pxicon" src="${IQ}${path}.png" style="width:${px}px;height:${px}px" alt="">`;
+const ICONS = {
+  coin: 'treasure/coin_gold',
+  coins: 'treasure/coin_stack',
+  goldBar: 'treasure/gold_bar',
+  key: 'treasure/key_gold',
+  chest: 'treasure/chest_gold',
+  scroll: 'scrolls_books/scroll_open',
+  tax: 'scrolls_books/scroll_rolled',
+  fate: 'scrolls_books/letter_envelope',
+  bookRed: 'scrolls_books/book_red',
+  diamond: 'gems/gem_diamond',
+  ruby: 'gems/gem_ruby',
+  crystal: 'gems/crystal_cluster_blue',
+  bolt: 'skills/skill_lightning',
+  star: 'skills/skill_star_buff',
+  shield: 'skills/skill_shield_buff',
+  hammer: 'tools/hammer_smith',
+};
+const BLDG = 'Assets/tiles/cozy-town/cozy-town-free/sprites/buildings/2x/';
+const CITY = 'Assets/tiles/modern-exteriors/modern-exteriors-lite/sprites/';
+
+// EverFace 1.0 (18 x 24x24 portraits)
+const ROLE_PORTRAIT = { worker: 0, influencer: 2, founder: 5, investor: 8 };
+const SEAT_PORTRAIT = [0, 3, 7, 8];
+function portrait(idx, px = 32, border = '') {
+  const scale = px / 24;
+  return `<span class="portrait" style="width:${px}px;height:${px}px;background-position:${-idx * px}px 0;background-size:${18 * px}px ${px}px;${border ? '--pc:' + border : ''}"></span>`;
+}
+function playerPortrait(p, px = 32) {
+  const idx = (typeof p.face === 'number') ? p.face : (ROLE_PORTRAIT[p.role] ?? SEAT_PORTRAIT[p.seat] ?? 0);
+  return portrait(idx, px, p.color);
+}
 
 // ---------------- State ----------------
 let G = null;
@@ -771,11 +870,25 @@ function buildBoard() {
   const center = document.createElement('div');
   center.id = 'center';
   center.innerHTML = `
-    <div class="decor" style="left:6px;top:6px">${greenTree(28)}${spr(28, 28)}${spr(2, 24)}</div>
-    <div class="decor" style="right:6px;top:6px">${spr(27, 28)}${yellowTree(28)}${spr(5, 24)}</div>
-    <div class="decor" style="left:6px;bottom:6px">${spr(5, 28)}${spr(2, 24)}${spr(29, 24)}</div>
-    <div class="decor" style="right:6px;bottom:6px">${spr(2, 24)}${spr(94, 24)}${spr(28, 28)}</div>
-    <div id="center-card" class="panel"></div>`;
+    <div class="city-plaza">
+      <div style="display:flex;align-items:flex-end;gap:4px">
+        <img class="prop" src="${CITY}tree_round.png" alt="">
+        <img class="bldg" src="${BLDG}cafe.png" alt="">
+        <img class="prop" src="${CITY}street_lamp.png" alt="">
+      </div>
+      <div style="display:flex;align-items:flex-end;gap:4px">
+        <img class="prop" src="${CITY}fountain_0.png" alt="">
+        <img class="bldg" src="${BLDG}bakery.png" alt="">
+        <img class="bldg" src="${BLDG}flower-shop.png" alt="">
+        <img class="prop" src="${CITY}tree_pine.png" alt="">
+      </div>
+    </div>
+    <div id="center-card" class="panel"></div>
+    <div class="road-strip">
+      <img class="road-car c1" src="${CITY}car_red.png" alt="">
+      <img class="road-car c2" src="${CITY}taxi.png" alt="">
+      <img class="road-car c3" src="${CITY}car_blue.png" alt="">
+    </div>`;
   b.appendChild(center);
 }
 
@@ -800,24 +913,29 @@ function tileHTML(i) {
   const pawns = `<div class="pawns">${pawnsHTML(i)}</div>`;
   if (side === 'c') {
     let inner = '';
-    if (sq.t === 'go') inner = `<div class="big">起点</div><div>⬅ 领薪水</div><div style="color:#15803d">${fmtK(SALARY)}</div>`;
-    if (sq.t === 'jail') inner = `${spr(125, 32)}<div>LHDN 查账</div><div style="color:#64748b">（路过探访）</div>`;
-    if (sq.t === 'park') inner = `<div>${spr(5, 24)}${spr(104, 24)}</div><div>Mamak 档</div><div style="color:#9a5b2c">☕ 歇一歇</div>`;
+    if (sq.t === 'go') inner = `${pxIcon(ICONS.coins, 28)}<div class="big">起点</div><div style="color:#15803d">+${fmtK(SALARY)}</div>`;
+    if (sq.t === 'jail') inner = `${pxIcon(ICONS.shield, 24)}<div>LHDN 查账</div><div style="color:#64748b">（路过探访）</div>`;
+    if (sq.t === 'park') inner = `<img class="px" src="${BLDG}cafe.png" style="width:40px;height:40px" alt=""><div>Mamak 档</div><div style="color:#9a5b2c">歇一歇</div>`;
     if (sq.t === 'gojail') inner = `<div class="ticon">🕵️</div><div>被查账！</div><div style="color:#b91c1c">直接进 LHDN</div>`;
     return inner + pawns;
   }
   const vertical = side === 'l' || side === 'r';
   let band = '', icon = '', price = '';
   if (sq.t === 'prop') band = `<div class="band" style="background:${GROUPS[sq.g].color}">${buildingsHTML(st, vertical)}</div>`;
-  if (sq.t === 'chance') icon = spr(83, 24);
-  if (sq.t === 'fate') icon = spr(95, 24);
-  if (sq.t === 'tax' || sq.t === 'plat' || sq.t === 'util') icon = `<div class="ticon">${sq.icon}</div>`;
+  if (sq.t === 'chance') icon = pxIcon(ICONS.scroll, 24);
+  if (sq.t === 'fate') icon = pxIcon(ICONS.fate, 24);
+  if (sq.t === 'tax') icon = pxIcon(sq.name.includes('SST') ? ICONS.diamond : ICONS.tax, 24);
+  if (sq.t === 'plat') {
+    const pm = { 'TikTok Shop': ICONS.star, 'Shopee 直播': ICONS.chest, 'YouTube 频道': ICONS.ruby, '小红书': ICONS.bookRed };
+    icon = pxIcon(pm[sq.name] || ICONS.star, 24);
+  }
+  if (sq.t === 'util') icon = pxIcon(sq.name.includes('AI') ? ICONS.crystal : ICONS.bolt, 24);
   if (BUYABLE.has(sq.t)) {
     price = owner
       ? `<div class="tprice"><span class="owndot" style="background:${owner.color}"></span>${rentPreview(i)}</div>`
       : `<div class="tprice">${fmtK(sq.price)}</div>`;
   } else if (sq.t === 'tax') price = `<div class="tprice" style="color:#b91c1c">-${fmtK(sq.amount)}</div>`;
-  return `${band}<div class="tbody">${icon}<div class="tname">${esc(sq.name)}</div>${price}</div>${st && st.boost > 0 ? '<span class="boost">📢</span>' : ''}${pawns}`;
+  return `${band}<div class="tbody">${icon}<div class="tname">${esc(sq.name)}</div>${price}</div>${st && st.boost > 0 ? `<span class="boost">${pxIcon(ICONS.star, 16)}</span>` : ''}${pawns}`;
 }
 
 function renderTiles() {
@@ -844,15 +962,15 @@ function panelHTML(p) {
   const inv = invValue(p), debt = debtTotal(p);
   const tag = p.type === 'human' ? '真人' : 'AI·' + AI_LV[p.ai].name;
   return `<div class="inner">
-    <div class="phead"><img class="px" src="${pieceSrc(p.colorKey)}" alt="">
+    <div class="phead">${playerPortrait(p, 36)}
       <div><div class="pname">${esc(p.name)}${p.bankrupt ? ' 💀破产' : ''}</div><div class="ptag">${tag} · ${ROLES[p.role].icon}${ROLES[p.role].name}</div></div>
     </div>
-    <div>💵 现金 <b>${fmt(p.cash)}</b></div>
-    <div>🏦 净资产 ${fmt(nw)}<div class="bar"><i style="width:${pct}%"></i></div></div>
+    <div>${pxIcon(ICONS.coin, 14)} 现金 <b>${fmt(p.cash)}</b></div>
+    <div>${pxIcon(ICONS.goldBar, 14)} 净资产 ${fmt(nw)}<div class="bar"><i style="width:${pct}%"></i></div></div>
     ${inv > 0 ? `<div>📈 理财 ${fmtK(inv)}（EPF ${fmtK(p.inv.epf * G.market.epf)} / 美股 ${fmtK(p.inv.stock * G.market.stock)} / 加密 ${fmtK(p.inv.crypto * G.market.crypto)}）</div>` : ''}
     ${debt > 0 ? `<div class="warn">💳 BNPL 欠款 ${fmtK(debt)}</div>` : ''}
     ${p.inJail ? `<div class="warn">🕵️ LHDN 查账中（第 ${p.jailTries + 1}/3 次）</div>` : ''}
-    ${p.jailCards ? `<div class="ok">🧑‍💼 会计师卡 ×${p.jailCards}</div>` : ''}
+    ${p.jailCards ? `<div class="ok">${pxIcon(ICONS.key, 14)} 会计师卡 ×${p.jailCards}</div>` : ''}
     <div class="pchips">${chips}</div>
   </div>`;
 }
@@ -906,7 +1024,7 @@ function renderCenter() {
     <div class="c-title"><span class="big">🏙️ 百万富翁 2026</span><span>第 ${G.round} 轮 · 目标 ${fmtK(GOAL)}</span></div>
     <div class="c-row">
       <div class="cur-box" style="--pc:${p.color}">
-        <img class="px" src="${pieceSrc(p.colorKey)}" alt="">
+        ${playerPortrait(p, 36)}
         <div><div style="color:${p.color};text-shadow:1px 1px 0 #000">${esc(p.name)}</div><div>${ROLES[p.role].icon}${ROLES[p.role].name} · ${fmt(p.cash)}</div></div>
       </div>
       <div class="dice-wrap">
@@ -982,7 +1100,7 @@ function handover(p) {
   const humans = G.players.filter(x => x.type === 'human' && !x.bankrupt).length;
   return new Promise(res => {
     const el = $('#handover');
-    el.innerHTML = `<div class="ho panel"><img class="px" src="${pieceSrc(p.colorKey)}" alt="">
+    el.innerHTML = `<div class="ho panel">${playerPortrait(p, 72)}
       <div class="huge" style="color:${p.color};text-shadow:2px 2px 0 #000">轮到 ${esc(p.name)}</div>
       <div>${ROLES[p.role].icon} ${ROLES[p.role].name} · 现金 ${fmt(p.cash)}</div>
       <div style="color:#6b4a22">${humans > 1 ? '把屏幕交给这位玩家，点击任意处开始' : '点击开始'}</div></div>`;
@@ -1173,7 +1291,7 @@ function showResults() {
   modal({
     title: '🏆 百万富翁诞生！',
     noPeek: false,
-    body: `<div class="card-face"><img class="px" src="${pieceSrc(winner.colorKey)}" style="width:64px;height:64px" alt="">
+    body: `<div class="card-face">${playerPortrait(winner, 72)}
       <div class="huge" style="color:${winner.color};text-shadow:2px 2px 0 #000">${esc(winner.name)}</div>
       <div>${ROLES[winner.role].icon}${ROLES[winner.role].name} · 第 ${G.round} 轮达成</div></div>
       ${rank.map((p, k) => `<div class="rowline"><span>${['🥇', '🥈', '🥉', '4️⃣'][k]} <span class="swatch" style="background:${p.color}"></span> ${esc(p.name)}${p.bankrupt ? '（破产）' : ''}</span><b>${fmt(netWorth(p))}</b></div>`).join('')}`,
@@ -1943,7 +2061,7 @@ function readSeats() {
 function renderSeats(seats) {
   $('#seats').innerHTML = seats.map((s, k) => `
     <div class="seat ${s.type === 'off' ? 'off' : ''}" id="seat-${k}">
-      <div class="seat-head"><img class="px" src="${pieceSrc(SEAT_COLORS[k].key)}" alt=""><span class="big" style="color:${SEAT_COLORS[k].hex};text-shadow:1px 1px 0 #000">座位 ${k + 1}</span></div>
+      <div class="seat-head">${portrait(ROLE_PORTRAIT[s.role] ?? SEAT_PORTRAIT[k], 36, SEAT_COLORS[k].hex)}<span class="big" style="color:${SEAT_COLORS[k].hex};text-shadow:1px 1px 0 #000">座位 ${k + 1}</span></div>
       <label>类型</label>
       <select id="st-type-${k}"><option value="human" ${s.type === 'human' ? 'selected' : ''}>🙋 真人</option><option value="ai" ${s.type === 'ai' ? 'selected' : ''}>🤖 AI</option><option value="off" ${s.type === 'off' ? 'selected' : ''}>— 空位</option></select>
       <label>名字</label>
@@ -1962,6 +2080,8 @@ function renderSeats(seats) {
       document.getElementById('seat-' + k).classList.toggle('off', s.type === 'off');
       document.getElementById('st-aiwrap-' + k).classList.toggle('hidden', s.type !== 'ai');
       document.getElementById('st-rdesc-' + k).textContent = ROLES[s.role].desc;
+      const head = document.querySelector(`#seat-${k} .seat-head .portrait`);
+      if (head) head.outerHTML = portrait(ROLE_PORTRAIT[s.role] ?? SEAT_PORTRAIT[k], 36, SEAT_COLORS[k].hex);
       savePrefs({ seats: readSeats() });
     };
     ['type', 'role', 'ai', 'name'].forEach(f => document.getElementById(`st-${f}-${k}`).addEventListener(f === 'name' ? 'input' : 'change', onChange));
@@ -2267,13 +2387,80 @@ $('#hud-room').onclick = () => {
 };
 $('#join-code').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom(); });
 
+// ---------------- Background Music (Juhani Junkala CC0) ----------------
+const BGM_TRACKS = [
+  { name: '🎵 1. 活力开局 (Stage 1)', src: 'Assets/audio/Juhani%20Junkala%20%5BChiptune%20Adventures%5D%201.%20Stage%201.ogg' },
+  { name: '🎵 2. 轻快推进 (Stage 2)', src: 'Assets/audio/Juhani%20Junkala%20%5BChiptune%20Adventures%5D%202.%20Stage%202.ogg' },
+  { name: '🔥 3. 决赛冲刺 (Boss)',    src: 'Assets/audio/Juhani%20Junkala%20%5BChiptune%20Adventures%5D%203.%20Boss%20Fight.ogg' },
+  { name: '☕ 4. 轻松大厅 (Select)',  src: 'Assets/audio/Juhani%20Junkala%20%5BChiptune%20Adventures%5D%204.%20Stage%20Select.ogg' },
+];
+let bgmAudio = null;
+let bgmOn = false;
+let bgmIdx = 0;
+let bgmVol = 0.35;
+function initBgm() {
+  bgmAudio = new Audio();
+  bgmAudio.loop = true;
+  bgmAudio.volume = bgmVol;
+  const list = $('#music-tracks');
+  if (list) {
+    list.innerHTML = BGM_TRACKS.map((t, i) => `<button class="pbtn sm grey track-btn" data-tr="${i}">${t.name}</button>`).join('');
+    list.querySelectorAll('[data-tr]').forEach(btn => {
+      btn.onclick = () => {
+        bgmIdx = +btn.dataset.tr;
+        bgmOn = true;
+        playBgm();
+        updateBgmUi();
+      };
+    });
+  }
+  updateBgmUi();
+}
+function playBgm() {
+  if (!bgmAudio) return;
+  if (!bgmOn) { bgmAudio.pause(); return; }
+  const src = BGM_TRACKS[bgmIdx].src;
+  if (!bgmAudio.src.endsWith(src)) bgmAudio.src = src;
+  bgmAudio.volume = bgmVol;
+  bgmAudio.play().catch(() => {});
+}
+function updateBgmUi() {
+  const tg = $('#music-toggle');
+  if (tg) { tg.textContent = bgmOn ? '播放中' : '已静音'; tg.className = 'pbtn sm ' + (bgmOn ? 'green' : 'grey'); }
+  const btn = $('#btn-music');
+  if (btn) btn.className = 'pbtn sm ' + (bgmOn ? 'green' : 'yellow');
+  $('#music-tracks')?.querySelectorAll('[data-tr]').forEach(b => {
+    const active = +b.dataset.tr === bgmIdx && bgmOn;
+    b.className = 'pbtn sm track-btn ' + (active ? 'yellow' : 'grey');
+  });
+}
+
+$('#btn-music').onclick = e => { e.stopPropagation(); $('#music-menu').classList.toggle('hidden'); updateBgmUi(); };
+$('#music-menu').onclick = e => e.stopPropagation();
+$('#music-toggle').onclick = () => { bgmOn = !bgmOn; playBgm(); updateBgmUi(); };
+$('#music-vol').oninput = e => {
+  bgmVol = +e.target.value / 100;
+  $('#music-vol-lbl').textContent = e.target.value + '%';
+  if (bgmAudio) bgmAudio.volume = bgmVol;
+};
+document.addEventListener('click', () => { $('#music-menu')?.classList.add('hidden'); });
+
 (function init() {
   const prefs = loadPrefs();
   renderSeats(prefs.seats && prefs.seats.length === 4 ? prefs.seats : DEFAULT_SEATS);
   if (prefs.onlineName) $('#online-name').value = prefs.onlineName;
-  $('#town-strip').innerHTML = [greenTree(28), spr(28, 28), houseSpr(28), spr(5, 24), spr(94, 24), yellowTree(28), spr(27, 28), greenTree(28)].join('');
+  $('#town-strip').innerHTML = [
+    `<img class="prop" src="${CITY}tree_round.png" alt="">`,
+    `<img class="bldg" src="${BLDG}cafe.png" alt="">`,
+    `<img class="prop" src="${CITY}car_red.png" alt="">`,
+    `<img class="bldg" src="${BLDG}bakery.png" alt="">`,
+    `<img class="prop" src="${CITY}taxi.png" alt="">`,
+    `<img class="bldg" src="${BLDG}flower-shop.png" alt="">`,
+    `<img class="prop" src="${CITY}tree_pine.png" alt="">`,
+  ].join('');
   $('#btn-continue').classList.toggle('hidden', !loadSave());
   bindDiceControls();
+  initBgm();
   initSupabase();
   const inv = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase();
   if (inv) { $('#join-code').value = inv; toast(`已填入房间号 ${inv}，点“加入房间”即可`); }
