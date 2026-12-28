@@ -443,9 +443,13 @@
   .floaty { position: fixed; z-index: 85; pointer-events: none; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000; font-size: 24px; animation: floatUp 1.3s ease-out forwards; }
   @keyframes floatUp { 0% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(-46px); opacity: 0; } }
 
-  /* Log drawer */
-  #log-drawer { position: fixed; right: 8px; top: 46px; bottom: 8px; width: min(380px, calc(100vw - 16px)); z-index: 45; display: flex; flex-direction: column; }
-  #log-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+  /* Log drawer — compact bottom-center floating tray so all 4 player panels stay visible */
+  #log-drawer {
+    position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%);
+    width: min(500px, calc(100vw - 24px)); max-height: 240px; z-index: 45;
+    display: flex; flex-direction: column;
+  }
+  #log-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; max-height: 180px; }
   #log-list div { border-bottom: 1px dashed rgba(255,255,255,.12); padding: 2px 0; }
   .badge { background: #e11d48; color: #fff; padding: 0 4px; margin-left: 2px; }
 
@@ -466,14 +470,23 @@
   <div class="lobby-inner">
     <div class="logo">
       <div class="huge">百万富翁 2026</div>
-      <div class="tag">马来西亚 · 像素同屏版 · 先破 RM1,000,000 者胜</div>
+      <div class="tag">马来西亚商业派对桌游 · 2–4 人同屏 / 在线联机</div>
       <div class="town-strip" id="town-strip"></div>
     </div>
 
     <div class="panel">
-      <div class="big" style="color:#7a2e0e;margin-bottom:6px">🪑 座位设定（真人 + AI 混搭，2–4 人）</div>
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+        <div class="big" style="color:#7a2e0e">🪑 座位设定（真人 + AI 混搭）</div>
+        <label style="display:inline-flex;align-items:center;gap:6px;background:#f5ebd1;border:1px solid #c9ae7a;padding:3px 8px">
+          <span>目标：</span>
+          <select id="goal-select" style="background:#fffdf6;color:#2a1d12;border:1px solid #b08a52;padding:2px 4px">
+            <option value="500000">⚡ 快节奏 RM500K（约 15 分钟）</option>
+            <option value="1000000" selected>🏆 经典局 RM1M</option>
+          </select>
+        </label>
+      </div>
       <div class="seats" id="seats"></div>
-      <div style="margin-top:8px;color:#6b4a22">至少 1 名真人、总共至少 2 人。多名真人轮流用同一个屏幕。</div>
+      <div style="margin-top:8px;color:#6b4a22">至少 1 名真人、总共至少 2 人。多名真人可轮流用同一个屏幕。</div>
     </div>
 
     <div class="lobby-actions">
@@ -483,16 +496,16 @@
     </div>
 
     <div class="panel">
-      <div class="big" style="color:#7a2e0e;margin-bottom:4px">🌐 在线联机（Supabase · 与 Villages 共用项目）</div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px">
+        <div class="big" style="color:#7a2e0e">🌐 在线开黑（免下载 · 链接直连）</div>
         <span id="sb-status" style="padding:2px 8px;background:#fef3c7;border:1px solid #d97706;color:#92400e">连接中…</span>
-        <button class="pbtn sm blue" id="btn-sb-sql">📄 SQL 建表</button>
       </div>
       <div id="sb-controls" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
         <input id="online-name" maxlength="12" placeholder="你的昵称" style="width:120px;background:#fffaf0;color:#2a1d12;border:2px solid #b08a52;padding:4px 6px" />
         <button class="pbtn sm green" id="btn-create-room">➕ 创建房间</button>
         <input id="join-code" maxlength="6" placeholder="房间号" style="width:92px;text-transform:uppercase;text-align:center;background:#fffaf0;color:#2a1d12;border:2px solid #b08a52;padding:4px 6px;letter-spacing:2px" />
         <button class="pbtn sm blue" id="btn-join-room">🚪 加入房间</button>
+        <button class="pbtn sm grey" id="btn-sb-sql" style="margin-left:auto;opacity:.75" title="首次部署自建数据库用">⚙ 数据库</button>
       </div>
       <div id="waiting-room" class="hidden" style="margin-top:8px;padding:8px;background:rgba(255,255,255,.55);border:2px dashed #b08a52;display:flex;flex-direction:column;gap:6px">
         <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between">
@@ -640,41 +653,41 @@ const SQ = [
   P('ZUS', 'brown', 60, [2, 10, 30, 90, 160, 250], 'ZUS Coffee'),
   { t: 'fate', name: '命运' },
   P('蜜雪', 'brown', 60, [4, 20, 60, 180, 320, 450], '蜜雪冰城'),
-  { t: 'tax', name: 'e-Invoice', full: 'e-Invoice 报税', amount: 30000, icon: '🧾' },
+  { t: 'tax', name: '报税', full: 'e-Invoice 报税', amount: 30000, icon: '🧾' },
   { t: 'plat', name: 'TikTok', full: 'TikTok Shop', icon: '🎵', price: 40000 },
-  P('99Speed', 'lb', 100, [6, 30, 90, 270, 400, 550], '99 Speedmart'),
+  P('99', 'lb', 100, [6, 30, 90, 270, 400, 550], '99 Speedmart'),
   { t: 'chance', name: '机会' },
   P('MR.DIY', 'lb', 100, [6, 30, 90, 270, 400, 550]),
   P('Tealive', 'lb', 120, [8, 40, 100, 300, 450, 600]),
-  { t: 'jail', name: 'LHDN 查账' },
+  { t: 'jail', name: 'LHDN' },
   P('华阳', 'pink', 140, [10, 50, 150, 450, 625, 750], '华阳 Oriental Kopi'),
-  { t: 'util', name: 'AI 机房', full: 'AI 数据中心', icon: '🤖', price: 30000 },
+  { t: 'util', name: 'AI机房', full: 'AI 数据中心', icon: '🤖', price: 30000 },
   P('J&T', 'pink', 140, [10, 50, 150, 450, 625, 750], 'J&T Express'),
   P('Padini', 'pink', 160, [12, 60, 180, 500, 700, 900]),
   { t: 'plat', name: 'Shopee', full: 'Shopee 直播', icon: '🛒', price: 40000 },
-  P("Lotus's", 'orange', 180, [14, 70, 200, 550, 750, 950]),
+  P('Lotus', 'orange', 180, [14, 70, 200, 550, 750, 950], "Lotus's"),
   { t: 'fate', name: '命运' },
   P('Mydin', 'orange', 180, [14, 70, 200, 550, 750, 950]),
-  P('Watsons', 'orange', 200, [16, 80, 220, 600, 800, 1000]),
-  { t: 'park', name: 'Mamak 档' },
+  P('Watson', 'orange', 200, [16, 80, 220, 600, 800, 1000], 'Watsons'),
+  { t: 'park', name: 'Mamak' },
   P('Grab', 'red', 220, [18, 90, 250, 700, 875, 1050]),
   { t: 'chance', name: '机会' },
   P('亚航', 'red', 220, [18, 90, 250, 700, 875, 1050], 'AirAsia 亚航'),
   P('TNG', 'red', 240, [20, 100, 300, 750, 925, 1100], "Touch 'n Go"),
-  { t: 'plat', name: 'YouTube', full: 'YouTube 频道', icon: '▶️', price: 40000 },
+  { t: 'plat', name: 'YT频道', full: 'YouTube 频道', icon: '▶️', price: 40000 },
   P('YTL', 'yellow', 260, [22, 110, 330, 800, 975, 1150], 'YTL 杨忠礼'),
   P('双威', 'yellow', 260, [22, 110, 330, 800, 975, 1150], 'Sunway 双威'),
-  { t: 'util', name: 'EV 充电', full: 'EV 充电网', icon: '⚡', price: 30000 },
+  { t: 'util', name: 'EV充', full: 'EV 充电网', icon: '⚡', price: 30000 },
   P('云顶', 'yellow', 280, [24, 120, 360, 850, 1025, 1200], 'Genting 云顶'),
-  { t: 'gojail', name: '被查账！' },
-  P('Maybank', 'green', 300, [26, 130, 390, 900, 1100, 1275]),
+  { t: 'gojail', name: '被查账' },
+  P('MBank', 'green', 300, [26, 130, 390, 900, 1100, 1275], 'Maybank'),
   P('CIMB', 'green', 300, [26, 130, 390, 900, 1100, 1275]),
   { t: 'fate', name: '命运' },
   P('Maxis', 'green', 320, [28, 150, 450, 1000, 1200, 1400]),
   { t: 'plat', name: '小红书', full: '小红书种草', icon: '📕', price: 40000 },
   { t: 'chance', name: '机会' },
-  P('国能 TNB', 'dblue', 350, [35, 175, 500, 1100, 1300, 1500], '国能 Tenaga (TNB)'),
-  { t: 'tax', name: 'SST 税', full: 'SST 奢侈税', amount: 20000, icon: '💎' },
+  P('国能', 'dblue', 350, [35, 175, 500, 1100, 1300, 1500], '国能 Tenaga (TNB)'),
+  { t: 'tax', name: 'SST税', full: 'SST 奢侈税', amount: 20000, icon: '💎' },
   P('国油', 'dblue', 400, [50, 200, 600, 1400, 1700, 2000], '国油 Petronas'),
 ];
 const GROUP_IDX = {};
@@ -1019,7 +1032,7 @@ function tileHTML(i) {
   if (sq.t === 'fate') icon = pxIcon(ICONS.fate, 24);
   if (sq.t === 'tax') icon = pxIcon(sq.name.includes('SST') ? ICONS.diamond : ICONS.tax, 24);
   if (sq.t === 'plat') {
-    const pm = { 'TikTok': ICONS.star, 'Shopee': ICONS.chest, 'YouTube': ICONS.ruby, '小红书': ICONS.bookRed };
+    const pm = { 'TikTok': ICONS.star, 'Shopee': ICONS.chest, 'YT频道': ICONS.ruby, '小红书': ICONS.bookRed };
     icon = pxIcon(pm[sq.name] || ICONS.star, 20);
   }
   if (sq.t === 'util') icon = pxIcon(sq.name.includes('AI') ? ICONS.crystal : ICONS.bolt, 20);
@@ -1052,8 +1065,9 @@ function renderTiles() {
 }
 
 function panelHTML(p) {
+  const goalNow = () => (G && G.goal) ? G.goal : GOAL;
   const nw = netWorth(p);
-  const pct = Math.max(0, Math.min(100, nw / GOAL * 100));
+  const pct = Math.max(0, Math.min(100, nw / goalNow() * 100));
   const chips = ownedBy(p).map(i => {
     const sq = SQ[i];
     if (sq.t === 'prop') return `<span class="chipsq" title="${esc(sq.full || sq.name)}" style="background:${GROUPS[sq.g].color}">${G.props[i].houses ? (G.props[i].houses >= 5 ? '★' : G.props[i].houses) : ''}</span>`;
@@ -1132,14 +1146,14 @@ function renderCenter() {
   };
   const [d1, d2] = G.lastRoll || [1, 1];
   const red = G.lastRoll && d1 === d2;
-  const recent = G.log.slice(-3).reverse().map(l => `<div>${l.text}</div>`).join('');
+  const recent = G.log.slice(-2).reverse().map(l => `<div>${l.text}</div>`).join('');
   const status = statusText || (G.phase === 'over' ? '🏁 游戏结束！' : isMyHumanTurn() ? `轮到 <b style="color:${p.color}">${esc(p.name)}</b> 行动` : p.type === 'human' ? `⏳ 等待 <b style="color:${p.color}">${esc(p.name)}</b> 行动…` : `🤖 <b style="color:${p.color}">${esc(p.name)}</b> 思考中…`);
   const canDiceRoll = isMyHumanTurn() && !busy && (G.phase === 'roll' || (G.phase === 'action' && G.canRollAgain));
   const hint = canDiceRoll ? (G.canRollAgain ? '双数！点击 / 拖甩 / [空格] 再掷' : (p.inJail ? '点击 / 拖甩求双数出狱' : '点击 / 拖甩 / [空格] 掷骰')) : (G.phase === 'over' ? '本局已结束' : isMyHumanTurn() ? '管理资产或结束回合' : '等待当前玩家');
   const { ctx, sec } = actionButtons();
   const bubble = diceBubbleText ? `<div class="dice-bubble ${diceBubbleDbl ? 'dbl' : ''}">${diceBubbleText}</div>` : '';
   $('#center-card').innerHTML = `
-    <div class="c-head"><span class="big c-brand">百万富翁 2026</span><span class="c-meta">第 ${G.round} 轮 | 目标 RM1M</span></div>
+    <div class="c-head"><span class="big c-brand">百万富翁 2026</span><span class="c-meta">第 ${G.round} 轮 | 目标 ${fmtK((G && G.goal) || GOAL)}</span></div>
     <div class="c-turn" id="c-status">${status}</div>
     <div class="c-mid">
       <div class="dice-wrap">
@@ -1168,6 +1182,7 @@ function render() {
   renderPanels();
   renderCenter();
   $('#hud-round').textContent = `第 ${G.round} 轮`;
+  $('#hud-goal').textContent = `目标 ${fmtK(G.goal || GOAL)}`;
   $('#btn-speed').textContent = speed === 1 ? '⏩ 1×' : '⚡ 2×';
   $('#btn-sound').textContent = soundOn ? '🔊' : '🔇';
   const unread = G.log.length - lastSeenLog;
@@ -1266,14 +1281,15 @@ function newGame(seats) {
       inv: { epf: 0, stock: 0, crypto: 0 }, debts: [],
     });
   });
+  const goalVal = +(document.getElementById('goal-select')?.value || GOAL);
   G = {
-    v: 1, players, props: {}, turn: 0, round: 1, phase: 'roll', lastRoll: null, doubles: 0, canRollAgain: false,
-    market: { epf: 100, stock: 100, crypto: 100, prev: null, news: '' },
+    v: 1, goal: goalVal, players, props: {}, turn: 0, round: 1, phase: 'roll', lastRoll: null, doubles: 0, canRollAgain: false,
+    market: { epf: 100, stock: 100, crypto: 100, prev: null, hist: { epf: [100], stock: [100], crypto: [100] }, news: '' },
     decks: { chance: shuffle(CHANCE.map((_, i) => i)), fate: shuffle(FATE.map((_, i) => i)) },
     log: [], winner: null, started: Date.now(),
   };
   lastSeenLog = 0;
-  log('🎉 新游戏开始！先让净资产突破 RM1,000,000 的人获胜。', '#7a2e0e');
+  log(`🎉 新游戏开始！先让净资产突破 ${fmtK(goalVal)} 的人获胜。`, '#7a2e0e');
 }
 
 function showGame() {
@@ -1384,10 +1400,11 @@ function sendToJail(p) {
 function checkWin() {
   if (!G || G.phase === 'over') return G && G.phase === 'over';
   const alive = active();
+  const target = (G && G.goal) || GOAL;
   let winner = null;
   if (alive.length === 1) winner = alive[0];
   else {
-    const rich = alive.filter(p => netWorth(p) >= GOAL).sort((a, b) => netWorth(b) - netWorth(a));
+    const rich = alive.filter(p => netWorth(p) >= target).sort((a, b) => netWorth(b) - netWorth(a));
     if (rich.length) winner = rich[0];
   }
   if (winner) { gameOver(winner); return true; }
@@ -2286,7 +2303,7 @@ function initSupabase() {
   if (!window.supabase || !window.supabase.createClient) { setSbBadge('离线 / SDK未加载', false); return false; }
   try {
     sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { realtime: { params: { eventsPerSecond: 10 } } });
-    setSbBadge('🟢 在线就绪（与 Villages 共用）', true);
+    setSbBadge('🟢 在线就绪', true);
     return true;
   } catch {
     sb = null; setSbBadge('配置无效', false); return false;
@@ -2372,7 +2389,7 @@ async function leaveRoom() {
   }
   cleanupRoom(); roomCode = null; roomRow = null; netMode = 'local';
   $('#waiting-room').classList.add('hidden'); $('#hud-room').classList.add('hidden');
-  setSbBadge('🟢 在线就绪（与 Villages 共用）', !!sb);
+  setSbBadge('🟢 在线就绪', !!sb);
 }
 async function startOnlineGame() {
   if (!sb || !roomRow || !isHost()) return;
@@ -2384,11 +2401,12 @@ async function startOnlineGame() {
     cash: START_CASH, pos: 0, inJail: false, jailTries: 0, jailCards: 0, bankrupt: false,
     inv: { epf: 0, stock: 0, crypto: 0 }, debts: [],
   }));
+  const goalVal = +(document.getElementById('goal-select')?.value || GOAL);
   G = {
-    v: 1, rev: 1, players, props: {}, turn: 0, round: 1, phase: 'roll', lastRoll: null, doubles: 0, canRollAgain: false,
-    market: { epf: 100, stock: 100, crypto: 100, prev: null, news: '' },
+    v: 1, rev: 1, goal: goalVal, players, props: {}, turn: 0, round: 1, phase: 'roll', lastRoll: null, doubles: 0, canRollAgain: false,
+    market: { epf: 100, stock: 100, crypto: 100, prev: null, hist: { epf: [100], stock: [100], crypto: [100] }, news: '' },
     decks: { chance: shuffle(CHANCE.map((_, i) => i)), fate: shuffle(FATE.map((_, i) => i)) },
-    log: [{ text: '🎉 联机对局开始！先破 RM1,000,000 者胜。', color: '#7a2e0e', r: 1 }], winner: null, started: Date.now(),
+    log: [{ text: `🎉 联机对局开始！先破 ${fmtK(goalVal)} 者胜。`, color: '#7a2e0e', r: 1 }], winner: null, started: Date.now(),
   };
   const { data, error } = await sb.from('rich_rooms').update({ status: 'playing', state: G, version: 1, updated_at: new Date().toISOString() }).eq('code', roomCode).select().single();
   if (error) { toast('开局失败：' + error.message); return; }
@@ -2437,9 +2455,9 @@ function onRoomUpdate(row) {
 }
 function showSqlModal() {
   modal({
-    title: '📄 Supabase 建表 SQL（与 Villages 共用）',
+    title: '⚙ 自建数据库 SQL（首次部署）',
     wide: true,
-    body: `<div>打开你的 Supabase Dashboard → <b>SQL Editor</b> → 粘贴运行一次即可。表名为 <code>rich_rooms</code> 与 <code>rich_leaderboard</code>，和 Villages 完全分开，互不影响。</div><pre style="background:#1e293b;color:#86efac;padding:8px;overflow:auto;font-size:11px;white-space:pre-wrap;user-select:all">${esc(RICH_SQL)}</pre>`,
+    body: `<div>打开你的 Supabase Dashboard → <b>SQL Editor</b> → 粘贴运行一次即可。</div><pre style="background:#1e293b;color:#86efac;padding:8px;overflow:auto;font-size:11px;white-space:pre-wrap;user-select:all">${esc(RICH_SQL)}</pre>`,
     buttons: [
       { label: '📋 复制 SQL', c: 'yellow', v: 'copy' },
       { label: '关闭', c: 'grey' },
