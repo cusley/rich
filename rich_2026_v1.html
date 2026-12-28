@@ -22,13 +22,11 @@
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; overscroll-behavior: none; }
   body {
-    font-family: 'FusionPixel', monospace;
-    font-size: 12px;
-    line-height: 1.25;
+    font-family: 'FusionPixel', system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    font-size: 13px;
+    line-height: 1.3;
     color: #fff;
     background: #1b2a1f;
-    -webkit-font-smoothing: none;
-    font-smooth: never;
     overflow: hidden;
   }
   button, input, select { font: inherit; color: inherit; }
@@ -157,7 +155,13 @@
   }
   #hud .title { color: var(--gold); }
   #hud .chip { background: rgba(0,0,0,.35); border: 1px solid rgba(250,204,21,.4); padding: 2px 8px; color: #fde68a; white-space: nowrap; }
-  #hud .spacer { flex: 1; }
+  #hud .marquee {
+    flex: 1; min-width: 80px; overflow: hidden; white-space: nowrap;
+    background: rgba(0,0,0,.28); border: 1px solid rgba(250,204,21,.25); padding: 2px 8px; color: #fef08a;
+  }
+  #hud .marquee span { display: inline-block; padding-left: 100%; animation: hudScroll 18s linear infinite; }
+  @keyframes hudScroll { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+  #hud .spacer { flex: 0 0 4px; }
   #hud .pbtn { min-height: 28px; }
   #stage {
     flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px;
@@ -226,6 +230,42 @@
   .tile.gojail { background: #ffd6d6; }
   .tile.trail { background: #fef08a !important; box-shadow: inset 0 0 0 3px #f59e0b; transition: background .15s; }
   .tile.landing { outline: 3px solid var(--gold); outline-offset: -3px; z-index: 2; box-shadow: inset 0 0 12px rgba(250,204,21,.65); }
+  .tile.stamp { animation: tileStamp .35s cubic-bezier(.22,1.4,.36,1); }
+  @keyframes tileStamp { 0% { transform: scale(1.18); } 60% { transform: scale(.95); } 100% { transform: scale(1); } }
+  .tile .rb-badge { position: absolute; bottom: 1px; left: 1px; z-index: 4; background: #f59e0b; color: #000; font-size: 10px; line-height: 12px; padding: 0 2px; border: 1px solid #000; }
+
+  /* Tile hover tooltip */
+  #tile-tip {
+    position: fixed; z-index: 75; pointer-events: none; max-width: 210px;
+    background: rgba(15,23,42,.95); color: #f8fafc; border: 2px solid #facc15;
+    padding: 5px 8px; box-shadow: 0 6px 16px rgba(0,0,0,.55); font-size: 12px;
+  }
+
+  /* Retro newspaper flash */
+  #newspaper {
+    position: fixed; inset: 0; z-index: 90; pointer-events: none;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.45);
+  }
+  .np-card {
+    width: min(440px, 90vw); background: #f4e6c1; color: #1e160d;
+    border: 4px solid #2a1d12; padding: 12px 18px; text-align: center;
+    box-shadow: 0 14px 40px rgba(0,0,0,.7); animation: npPop .32s ease-out;
+  }
+  .np-card .np-mast { font-size: 12px; letter-spacing: 3px; border-bottom: 2px solid #2a1d12; padding-bottom: 4px; margin-bottom: 6px; color: #7a2e0e; }
+  .np-card .np-head { font-size: 20px; font-weight: bold; }
+  @keyframes npPop { 0% { transform: scale(.65) rotate(-5deg); opacity: 0; } 100% { transform: scale(1) rotate(0deg); opacity: 1; } }
+
+  /* Quick emote bar */
+  #emote-bar {
+    position: fixed; left: 10px; bottom: 10px; z-index: 44;
+    display: flex; gap: 4px; flex-wrap: wrap; max-width: 260px;
+  }
+  #emote-bar button {
+    background: rgba(15,23,42,.88); color: #fef08a; border: 1.5px solid #facc15;
+    padding: 2px 6px; cursor: pointer; font-size: 11px;
+  }
+  #emote-bar button:hover { background: #334155; }
   .house { display: inline-flex; flex-direction: column; }
   .landmark { display: inline-grid; grid-template-columns: repeat(2, auto); filter: drop-shadow(0 0 3px #facc15); }
   .pawns { position: absolute; left: 0; right: 0; bottom: 1px; display: flex; justify-content: center; pointer-events: none; z-index: 3; }
@@ -557,6 +597,7 @@
     <span class="chip hidden" id="hud-room" style="cursor:pointer" title="点击复制房间号"></span>
     <span class="chip" id="hud-round">第 1 轮</span>
     <span class="chip" id="hud-goal">目标 RM1,000,000</span>
+    <div class="marquee"><span id="hud-marquee">📰 欢迎来到《百万富翁 2026》！先破目标者成为大马首富！</span></div>
     <span class="spacer"></span>
     <button class="pbtn sm blue" id="btn-speed">⏩ 1×</button>
     <button class="pbtn sm yellow" id="btn-music" title="背景音乐">🎵</button>
@@ -586,6 +627,15 @@
 <div id="peekbar" class="hidden"><button class="pbtn yellow lg" id="peek-return">↩ 返回弹窗</button></div>
 <div id="handover" class="hidden"></div>
 <div id="toasts"></div>
+<div id="tile-tip" class="hidden"></div>
+<div id="newspaper" class="hidden"></div>
+<div id="emote-bar" class="hidden">
+  <button data-emote="够力咯!">够力咯</button>
+  <button data-emote="老板买单!">老板买单</button>
+  <button data-emote="快点啦!">快点啦</button>
+  <button data-emote="Huat啊!">Huat啊</button>
+  <button data-emote="Sian...">Sian</button>
+</div>
 <div id="log-drawer" class="panel-dark hidden">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
     <span class="big">📜 操作日志</span><button class="pbtn sm grey" id="log-close">✕</button>
@@ -734,6 +784,7 @@ const ITEMS = {
   lawyer:  { name: '律师函',   icon: '⚖️', desc: '自动反制举报/差评/并购并罚对方15K', passive: true },
   mc:      { name: '装病MC',   icon: '🤒', desc: '踩到对手地产时可免除本次租金', passive: true },
   insider: { name: '内幕消息', icon: '🔮', desc: '偷看下一轮市场指数涨跌方向', passive: false },
+  flat:    { name: '半夜爆胎', icon: '🚧', desc: '在当前格放路障，下个经过者强制停下', passive: false },
 };
 const ITEM_KEYS = Object.keys(ITEMS);
 const MAX_ITEMS = 3;
@@ -1026,6 +1077,9 @@ function buildBoard() {
     el.style.gridRow = r; el.style.gridColumn = c;
     el.dataset.i = i;
     el.addEventListener('click', () => showDeed(i));
+    el.addEventListener('mouseenter', e => showTileTip(i, e));
+    el.addEventListener('mousemove', e => moveTileTip(e));
+    el.addEventListener('mouseleave', hideTileTip);
     b.appendChild(el); tileEls[i] = el;
   });
   const center = document.createElement('div');
@@ -1102,7 +1156,8 @@ function tileHTML(i) {
   else if (st && st.badReview > 0) statusBadge = `<span class="bad-badge">1★减半</span>`;
   else if (st && st.boost > 0) statusBadge = `<span class="boost">${pxIcon(ICONS.star, 14)}</span>`;
   const promoBadge = st && st.promo > 0 ? `<span class="promo-badge">+40%</span>` : '';
-  return `${band}<div class="tbody">${icon}<div class="tname">${esc(sq.name)}</div>${price}</div>${corner}${statusBadge}${promoBadge}${pawns}`;
+  const rbBadge = (G && G.roadblocks && G.roadblocks[i]) ? `<span class="rb-badge" title="路障：下个经过者强制停下">🚧</span>` : '';
+  return `${band}<div class="tbody">${icon}<div class="tname">${esc(sq.name)}</div>${price}</div>${corner}${statusBadge}${promoBadge}${rbBadge}${pawns}`;
 }
 
 let trailIdx = -1;
@@ -1258,6 +1313,9 @@ function render() {
   renderCenter();
   $('#hud-round').textContent = `第 ${G.round} 轮`;
   $('#hud-goal').textContent = `目标 ${fmtK(G.goal || GOAL)}`;
+  const mq = $('#hud-marquee');
+  if (mq && G.market && G.market.news) mq.textContent = `📰 ${G.market.news}  ·  EPF ${G.market.epf.toFixed(0)} / 美股 ${G.market.stock.toFixed(0)} / 加密 ${G.market.crypto.toFixed(0)}`;
+  $('#emote-bar')?.classList.remove('hidden');
   $('#btn-speed').textContent = speed === 1 ? '⏩ 1×' : '⚡ 2×';
   $('#btn-sound').textContent = soundOn ? '🔊' : '🔇';
   const unread = G.log.length - lastSeenLog;
@@ -1703,7 +1761,16 @@ async function moveBy(p, n) {
     hopId = p.id; trailIdx = p.pos; landingIdx = -1;
     sfx('step');
     renderTiles();
-    await wait(160);
+    await wait(220);
+    if (G.roadblocks && G.roadblocks[p.pos]) {
+      const setter = G.roadblocks[p.pos];
+      delete G.roadblocks[p.pos];
+      log(`🚧 ${esc(p.name)} 踩到 ${esc(byId(setter)?.name || '路障')} 放的「半夜爆胎」路障，被迫原地停下！`, '#d97706');
+      toast(`🚧 半夜爆胎！${esc(p.name)} 强制停下！`, 2600);
+      sfx('bad');
+      await wait(380);
+      break;
+    }
   }
   trailIdx = -1; landingIdx = p.pos;
   render();
@@ -1847,6 +1914,7 @@ async function resolve(p, dice, opts = {}) {
             }
           }
           await pay(p, rent, owner, `${sq.full || sq.name} ${sq.t === 'plat' ? '流量费' : sq.t === 'util' ? '使用费' : '租金'}`);
+          if (rent >= 15000) toast(`💬 ${esc(p.name)}：「${pick(['哇佬，这么贵！', '老板大气...', '荷包出血咯！', 'Mamak 都不够喝了！'])}」`, 2400);
         }
       }
     }
@@ -1859,12 +1927,14 @@ async function resolve(p, dice, opts = {}) {
   } else if (sq.t === 'park') {
     log(`☕ ${esc(p.name)} 在 Mamak 档叹 Teh Tarik`);
     if (p.items.length < MAX_ITEMS && p.cash >= 25000 && p.type === 'human') {
-      const buy = await modal({
-        title: '☕ Mamak 黑市摊',
-        body: `<div class="card-face">老板神秘地递出一张<b>随机互害道具卡</b>，只要 <b>RM25,000</b>！<br>（当前道具 ${p.items.length}/${MAX_ITEMS}）</div>`,
-        buttons: [{ label: '🎁 买一张 (25K)', c: 'yellow', v: true }, { label: '先不买', c: 'grey', v: false }],
+      const picks = shuffle(ITEM_KEYS).slice(0, 3);
+      const chosen = await modal({
+        title: '☕ Mamak 黑市（3 选 1，RM25K）',
+        body: `<div class="card-face">老板神秘地摆出 3 张道具卡（当前持有 ${p.items.length}/${MAX_ITEMS}）：</div>` +
+          picks.map(k => `<div class="m-card" style="--ac:#d97706"><div class="grow"><b>${ITEMS[k].icon} ${ITEMS[k].name}</b><br><span style="color:#6b4a22">${ITEMS[k].desc}</span></div></div>`).join(''),
+        buttons: picks.map(k => ({ label: `${ITEMS[k].icon} ${ITEMS[k].name}`, c: 'yellow', v: k })).concat([{ label: '先不买', c: 'grey', v: null }]),
       });
-      if (buy) { p.cash -= 25000; giveItem(p); }
+      if (chosen) { p.cash -= 25000; giveItem(p, chosen); }
     }
   }
   render();
@@ -2084,7 +2154,41 @@ function newRound() {
   });
   G.players.forEach(p => { ensurePlayerExt(p); if (p.skillCd > 0) p.skillCd--; });
   log(`📰 第 ${G.round} 轮开市：${n.text}`, '#1d4ed8');
-  toast(`📰 第 ${G.round} 轮：${n.text}`);
+  if (G.round % 2 === 0) showNewspaper(`第 ${G.round} 轮全服快讯`, n.text);
+  else toast(`📰 第 ${G.round} 轮：${n.text}`);
+}
+
+function showTileTip(i, e) {
+  if (!G || isModalOpen()) return;
+  const sq = SQ[i], tip = $('#tile-tip');
+  if (!tip) return;
+  const st = G.props[i];
+  const owner = st ? byId(st.owner) : null;
+  let html = `<b>${esc(sq.full || sq.name)}</b>`;
+  if (BUYABLE.has(sq.t)) {
+    html += `<br>收购价：${fmtK(sq.price)}`;
+    if (owner) html += `<br>股东：<span class="owndot" style="background:${owner.color}"></span> ${esc(owner.name)} · 现租 ${rentPreview(i)}`;
+    if (sq.t === 'prop') {
+      const owned = GROUP_IDX[sq.g].filter(x => G.props[x] && owner && G.props[x].owner === owner.id).length;
+      html += `<br>行业进度：${owner ? owned : 0}/${GROUP_IDX[sq.g].length}`;
+    }
+  } else if (sq.t === 'tax') html += `<br>费用：-${fmtK(sq.amount)}`;
+  tip.innerHTML = html;
+  tip.classList.remove('hidden');
+  moveTileTip(e);
+}
+function moveTileTip(e) {
+  const tip = $('#tile-tip'); if (!tip || tip.classList.contains('hidden')) return;
+  tip.style.left = Math.min(window.innerWidth - 220, e.clientX + 14) + 'px';
+  tip.style.top = Math.min(window.innerHeight - 100, e.clientY + 14) + 'px';
+}
+function hideTileTip() { $('#tile-tip')?.classList.add('hidden'); }
+
+function showNewspaper(mast, headline) {
+  const el = $('#newspaper'); if (!el) return;
+  el.innerHTML = `<div class="np-card"><div class="np-mast">🗞️ 大马财经号外 · ${esc(mast)}</div><div class="np-head">${esc(headline)}</div></div>`;
+  el.classList.remove('hidden');
+  setTimeout(() => el.classList.add('hidden'), 1500 * Math.max(0.7, speed));
 }
 
 // ---------------- Active Skills & Item Cards ----------------
@@ -2249,6 +2353,12 @@ async function useItem(p, idx) {
     const s = Math.random() < 0.5 ? '📈 上涨' : '📉 下跌';
     const c = Math.random() < 0.5 ? '📈 大涨' : '📉 大跌';
     await modal({ title: '🔮 内幕消息（仅你可见）', body: `<div class="card-face">内部人士透露下一轮走势：<br>📊 美股/AI 倾向：<b>${s}</b><br>🪙 加密货币倾向：<b>${c}</b></div>`, buttons: [{ label: '记住了', c: 'green' }] });
+  } else if (key === 'flat') {
+    p.items.splice(idx, 1);
+    G.roadblocks = G.roadblocks || {};
+    G.roadblocks[p.pos] = p.id;
+    log(`🚧 ${esc(p.name)} 在「${esc(SQ[p.pos].name)}」放下「半夜爆胎」路障！`, '#d97706');
+    toast(`🚧 已在 ${esc(SQ[p.pos].name)} 放好路障！`);
   }
   save(); render();
 }
@@ -2796,6 +2906,8 @@ function exitToLobby() {
   $('#game').classList.add('hidden');
   $('#lobby').classList.remove('hidden');
   $('#log-drawer').classList.add('hidden'); logOpen = false;
+  $('#emote-bar')?.classList.add('hidden');
+  $('#tile-tip')?.classList.add('hidden');
   $('#btn-continue').classList.toggle('hidden', !loadSave());
   renderLeaderboard();
 }
@@ -2830,6 +2942,15 @@ function showRules() {
 
 // ---------------- Wire up ----------------
 document.addEventListener('click', e => {
+  const em = e.target.closest('[data-emote]');
+  if (em && G) {
+    const sender = netMode === 'online' ? (G.players.find(x => x.netId === myNetId) || cur()) : cur();
+    const txt = em.dataset.emote;
+    toast(`💬 ${esc(sender.name)}：「${txt}」`, 2200);
+    log(`💬 ${esc(sender.name)}：${txt}`);
+    sfx('click');
+    return;
+  }
   const skBtn = e.target.closest('[data-skill]');
   if (skBtn && !skBtn.disabled && isMyHumanTurn()) { useSkill(cur()); return; }
   const itBtn = e.target.closest('[data-item]');
