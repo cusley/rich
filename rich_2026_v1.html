@@ -233,6 +233,23 @@
   .tile.stamp { animation: tileStamp .35s cubic-bezier(.22,1.4,.36,1); }
   @keyframes tileStamp { 0% { transform: scale(1.18); } 60% { transform: scale(.95); } 100% { transform: scale(1); } }
   .tile .rb-badge { position: absolute; bottom: 1px; left: 1px; z-index: 4; background: #f59e0b; color: #000; font-size: 10px; line-height: 12px; padding: 0 2px; border: 1px solid #000; }
+  .tile .mtg-badge { position: absolute; top: 1px; left: 1px; z-index: 4; background: #475569; color: #fff; font-size: 9px; line-height: 11px; padding: 0 2px; border: 1px solid #000; }
+  .tile.mortgaged { filter: grayscale(.65) brightness(.85); }
+  .fly-coin {
+    position: fixed; width: 18px; height: 18px; z-index: 95; pointer-events: none;
+    image-rendering: pixelated; transition: left .55s cubic-bezier(.22,.61,.36,1), top .55s cubic-bezier(.22,.61,.36,1), transform .55s ease;
+  }
+  .pp.beat-focus { transform: scale(1.05); }
+  .pp.shake { animation: panelShake .32s ease-in-out 2; }
+  @keyframes panelShake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)} }
+  .overheat-chip { background: #dc2626 !important; color: #fff !important; border-color: #fde047 !important; animation: bob 1s steps(2) infinite; }
+  .poster-wrap { background: #f4e6c1; color: #1e160d; border: 3px solid #2a1d12; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .poster-mast { text-align: center; border-bottom: 3px double #2a1d12; padding-bottom: 6px; }
+  .poster-mast .sub { color: #7a2e0e; letter-spacing: 2px; }
+  .poster-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 5px 8px; background: #fffaf0; border: 1px solid #b08a52; }
+  .title-tag { display: inline-block; padding: 1px 6px; background: #7a2e0e; color: #fef08a; border: 1px solid #000; font-size: 11px; }
+  .auc-timer { height: 8px; background: #334155; border: 1px solid #000; overflow: hidden; }
+  .auc-timer i { display: block; height: 100%; background: linear-gradient(90deg, #ef4444, #facc15); transition: width .2s linear; }
 
   /* Tile hover tooltip */
   #tile-tip {
@@ -597,6 +614,7 @@
     <span class="chip hidden" id="hud-room" style="cursor:pointer" title="点击复制房间号"></span>
     <span class="chip" id="hud-round">第 1 轮</span>
     <span class="chip" id="hud-goal">目标 RM1,000,000</span>
+    <span class="chip hidden overheat-chip" id="hud-overheat">🔥 经济过热 ×2</span>
     <div class="marquee"><span id="hud-marquee">📰 欢迎来到《百万富翁 2026》！先破目标者成为大马首富！</span></div>
     <span class="spacer"></span>
     <button class="pbtn sm blue" id="btn-speed">⏩ 1×</button>
@@ -792,6 +810,8 @@ function ensurePlayerExt(p) {
   if (typeof p.skillCd !== 'number') p.skillCd = 0;
   if (!Array.isArray(p.items)) p.items = [];
   if (typeof p.noBuyNext !== 'boolean') p.noBuyNext = false;
+  if (!p.stats) p.stats = { rentPaid: 0, invPnl: 0, jailCount: 0, sabotageCount: 0, buildCount: 0 };
+  if (typeof p.invCost !== 'number') p.invCost = 0;
   return p;
 }
 function giveItem(p, key) {
@@ -1026,7 +1046,7 @@ function netWorth(p) { return p.bankrupt ? 0 : p.cash + propValue(p) + invValue(
 
 function calcRent(idx, dice, opts = {}) {
   const sq = SQ[idx], st = G.props[idx]; if (!st) return 0;
-  if (st.blacked > 0) return 0;
+  if (st.blacked > 0 || st.mortgaged) return 0;
   const owner = byId(st.owner);
   let r = 0;
   if (sq.t === 'prop') {
@@ -1046,6 +1066,7 @@ function calcRent(idx, dice, opts = {}) {
   if (st.boost > 0) r *= 2;
   if (st.promo > 0) r *= 1.4;
   if (st.badReview > 0) r *= 0.5;
+  if (G && G.overheat) r *= 2;
   return Math.round(r);
 }
 function rentPreview(idx) {
@@ -1152,7 +1173,8 @@ function tileHTML(i) {
   } else if (sq.t === 'tax') price = `<div class="tprice" style="color:#b91c1c">-${fmtK(sq.amount)}</div>`;
   const corner = owner ? `<span class="own-corner" style="--oc:${owner.color}"></span>` : '';
   let statusBadge = '';
-  if (st && st.blacked > 0) statusBadge = `<span class="blk-badge">黑料停收</span>`;
+  if (st && st.mortgaged) statusBadge = `<span class="mtg-badge">押</span>`;
+  else if (st && st.blacked > 0) statusBadge = `<span class="blk-badge">黑料停收</span>`;
   else if (st && st.badReview > 0) statusBadge = `<span class="bad-badge">1★减半</span>`;
   else if (st && st.boost > 0) statusBadge = `<span class="boost">${pxIcon(ICONS.star, 14)}</span>`;
   const promoBadge = st && st.promo > 0 ? `<span class="promo-badge">+40%</span>` : '';
@@ -1165,15 +1187,19 @@ let diceBubbleText = '';
 let diceBubbleDbl = false;
 let dicePopAnim = false;
 
+let stampIdx = -1;
+let beatFocusId = null;
+
 function renderTiles() {
   SQ.forEach((sq, i) => {
     const el = tileEls[i]; if (!el) return;
     const side = sideOf(i);
     const st = G && G.props[i];
     let cls = 'tile ' + (side === 'c' ? 'corner ' + sq.t : 's-' + side + ' ' + (sq.t !== 'prop' ? sq.t : ''));
-    if (st) { cls += ' owned'; el.style.setProperty('--oc', byId(st.owner).color); } else el.style.removeProperty('--oc');
+    if (st) { cls += ' owned'; el.style.setProperty('--oc', byId(st.owner).color); if (st.mortgaged) cls += ' mortgaged'; } else el.style.removeProperty('--oc');
     if (i === trailIdx) cls += ' trail';
     if (i === landingIdx) cls += ' landing';
+    if (i === stampIdx) cls += ' stamp';
     el.className = cls;
     el.innerHTML = tileHTML(i);
   });
@@ -1253,7 +1279,7 @@ function actionButtons() {
   const dis = !myTurn ? 'disabled' : '';
   const sec = `<button class="pbtn grey sm" data-act="build" ${dis}>🏪 开分店</button>
     <button class="pbtn grey sm" data-act="ads" ${dis}>📢 投广告</button>
-    <button class="pbtn grey sm" data-act="invest" ${dis}>📈 买卖理财</button>`;
+    <button class="pbtn grey sm" data-act="trade" ${dis}>🤝 交易</button>`;
   return { ctx, sec };
 }
 
@@ -1313,6 +1339,7 @@ function render() {
   renderCenter();
   $('#hud-round').textContent = `第 ${G.round} 轮`;
   $('#hud-goal').textContent = `目标 ${fmtK(G.goal || GOAL)}`;
+  $('#hud-overheat')?.classList.toggle('hidden', !G.overheat);
   const mq = $('#hud-marquee');
   if (mq && G.market && G.market.news) mq.textContent = `📰 ${G.market.news}  ·  EPF ${G.market.epf.toFixed(0)} / 美股 ${G.market.stock.toFixed(0)} / 加密 ${G.market.crypto.toFixed(0)}`;
   $('#emote-bar')?.classList.remove('hidden');
@@ -1443,8 +1470,67 @@ function gain(p, amt, reason) {
   render();
 }
 
+function flyCoin(fromP, toP) {
+  const f = fromP && document.getElementById('pp-' + fromP.id);
+  const t = toP && document.getElementById('pp-' + toP.id);
+  if (!f || !t) return;
+  const fr = f.getBoundingClientRect(), tr = t.getBoundingClientRect();
+  for (let k = 0; k < 4; k++) {
+    const img = document.createElement('img');
+    img.src = IQ + ICONS.coin + '.png';
+    img.className = 'fly-coin';
+    img.style.left = (fr.left + fr.width / 2 - 9) + 'px';
+    img.style.top = (fr.top + fr.height / 2 - 9) + 'px';
+    document.body.appendChild(img);
+    setTimeout(() => {
+      img.style.left = (tr.left + tr.width / 2 - 9 + (k - 1.5) * 6) + 'px';
+      img.style.top = (tr.top + tr.height / 2 - 9) + 'px';
+      img.style.transform = 'scale(1.25)';
+    }, 30 + k * 65);
+    setTimeout(() => img.remove(), 700 + k * 65);
+  }
+}
+
+async function rescueFundsModal(p, need) {
+  const draw = body => {
+    const short = Math.max(0, need - p.cash);
+    const mtgList = ownedBy(p).filter(i => !G.props[i].mortgaged && !G.props[i].houses);
+    const hasLoan = p.debts.some(d => d.loan);
+    body.innerHTML = `<div class="m-news">应付 <b>${fmt(need)}</b>，当前现金 <b>${fmt(p.cash)}</b>，还差 <b style="color:#b91c1c">${fmt(short)}</b>！</div>` +
+      `<div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button class="pbtn sm yellow" data-loan="50000" ${hasLoan ? 'disabled' : ''}>🏦 应急贷 +50K（3轮后还62.5K）</button>
+        <button class="pbtn sm yellow" data-loan="100000" ${hasLoan ? 'disabled' : ''}>🏦 应急贷 +100K（3轮后还125K）</button>
+      </div>` +
+      (mtgList.length ? mtgList.map(i => {
+        const val = Math.round(SQ[i].price * 0.5);
+        return `<div class="m-card" style="--ac:#475569"><div class="grow"><b>${esc(SQ[i].full || SQ[i].name)}</b><br><span style="color:#6b4a22">抵押换 ${fmt(val)}（之后可按55%赎回）</span></div><button class="pbtn sm blue" data-mtg="${i}">抵押 +${fmtK(val)}</button></div>`;
+      }).join('') : '<div class="card-face">没有可抵押的无分店地产。</div>');
+    body.querySelectorAll('[data-loan]').forEach(b => b.onclick = () => {
+      const amt = +b.dataset.loan;
+      p.cash += amt;
+      p.debts.push({ label: '银行应急贷', per: Math.round(amt * 1.25), left: 3, loan: true });
+      log(`🏦 ${esc(p.name)} 借入银行应急贷 +${fmtK(amt)}（3次过起点后偿还）`, '#b45309');
+      sfx('coin'); render();
+      if (p.cash >= need) closeModal('ok'); else draw(body);
+    });
+    body.querySelectorAll('[data-mtg]').forEach(b => b.onclick = () => {
+      const i = +b.dataset.mtg;
+      const val = Math.round(SQ[i].price * 0.5);
+      G.props[i].mortgaged = true; p.cash += val;
+      log(`📋 ${esc(p.name)} 抵押 ${esc(SQ[i].full || SQ[i].name)} 换取 ${fmtK(val)}`, '#475569');
+      sfx('coin'); render();
+      if (p.cash >= need) closeModal('ok'); else draw(body);
+    });
+  };
+  await modal({ title: '🆘 财务急救（抵押 / 应急贷）', body: draw, buttons: [{ label: '继续结算', c: 'green', v: 'done' }] });
+}
+
 async function raiseFunds(p, need) {
-  // Auto-liquidation order: crypto → stock → EPF → houses (50%) → property (50%)
+  ensurePlayerExt(p);
+  if (p.type === 'human' && p.cash < need && (ownedBy(p).some(i => !G.props[i].mortgaged && !G.props[i].houses) || !p.debts.some(d => d.loan))) {
+    await rescueFundsModal(p, need);
+  }
+  // Fallback auto-liquidation order: crypto → stock → EPF → houses (50%) → property (50%)
   const m = G.market;
   const notes = [];
   for (const k of ['crypto', 'stock', 'epf']) {
@@ -1466,7 +1552,7 @@ async function raiseFunds(p, need) {
     G.props[i].houses--;
     const v = Math.round(GROUPS[SQ[i].g].house / 2);
     p.cash += v;
-    notes.push(`拆卖 ${SQ[i].name} 房子 ${fmtK(v)}`);
+    notes.push(`拆卖 ${SQ[i].name} 分店 ${fmtK(v)}`);
   }
   while (p.cash < need) {
     const props = ownedBy(p).sort((a, b) => SQ[a].price - SQ[b].price);
@@ -1486,13 +1572,16 @@ async function raiseFunds(p, need) {
 }
 
 async function pay(p, amt, to, reason) {
+  ensurePlayerExt(p);
   if (!to && p.role === 'worker') amt = amt * 0.7;
   amt = Math.round(amt);
   if (amt <= 0 || p.bankrupt) return true;
   if (p.cash < amt) await raiseFunds(p, amt);
   if (p.cash >= amt) {
     p.cash -= amt;
-    if (to) to.cash += amt;
+    if (to) { to.cash += amt; p.stats.rentPaid += amt; flyCoin(p, to); }
+    const panelEl = document.getElementById('pp-' + p.id);
+    if (panelEl) { panelEl.classList.add('shake'); setTimeout(() => panelEl.classList.remove('shake'), 650); }
     log(`💸 ${esc(p.name)} ${reason}：-${fmt(amt)}${to ? ' → ' + esc(to.name) : ''}`, '#b91c1c');
     floatMoney(p, -amt);
     if (to) floatMoney(to, amt);
@@ -1501,7 +1590,7 @@ async function pay(p, amt, to, reason) {
     return true;
   }
   const paid = Math.max(0, p.cash);
-  if (to) to.cash += paid;
+  if (to) { to.cash += paid; p.stats.rentPaid += paid; }
   p.cash = 0;
   await bankrupt(p, to);
   return false;
@@ -1522,7 +1611,8 @@ async function bankrupt(p, creditor) {
 }
 
 function sendToJail(p) {
-  p.pos = 10; p.inJail = true; p.jailTries = 0;
+  ensurePlayerExt(p);
+  p.pos = 10; p.inJail = true; p.jailTries = 0; p.stats.jailCount++;
   G.canRollAgain = false;
   hopId = p.id; landingIdx = 10;
   log(`🕵️ ${esc(p.name)} 被 LHDN 请去查账！`, '#b91c1c');
@@ -1530,11 +1620,17 @@ function sendToJail(p) {
   render();
 }
 
-// ---------------- Win check ----------------
+// ---------------- Win & Overheat check ----------------
 function checkWin() {
   if (!G || G.phase === 'over') return G && G.phase === 'over';
   const alive = active();
   const target = (G && G.goal) || GOAL;
+  if (!G.overheat && alive.some(p => netWorth(p) >= target * 0.7)) {
+    G.overheat = true;
+    log(`🔥 经济过热警报！有人净资产破 70%，全图租金 ×2、股市波动加剧！`, '#dc2626');
+    showNewspaper('经济过热警报', '全图租金翻倍 ×2！股市波动加剧！决赛圈开始！');
+    sfx('bad');
+  }
   let winner = null;
   if (alive.length === 1) winner = alive[0];
   else {
@@ -1555,22 +1651,50 @@ function gameOver(winner) {
   showResults();
 }
 
+function buildTitles(players) {
+  players.forEach(ensurePlayerExt);
+  const map = {};
+  const maxBy = fn => players.slice().sort((a, b) => fn(b) - fn(a))[0];
+  const minBy = fn => players.slice().sort((a, b) => fn(a) - fn(b))[0];
+  const invGain = p => Math.round(invValue(p) - (p.invCost || 0));
+  const rentKing = maxBy(p => p.stats.rentPaid);
+  if (rentKing && rentKing.stats.rentPaid > 0) map[rentKing.id] = '😭 最惨打工人';
+  const jailKing = maxBy(p => p.stats.jailCount);
+  if (jailKing && jailKing.stats.jailCount > 0 && !map[jailKing.id]) map[jailKing.id] = '🕵️ LHDN VIP';
+  const sabKing = maxBy(p => p.stats.sabotageCount);
+  if (sabKing && sabKing.stats.sabotageCount > 0 && !map[sabKing.id]) map[sabKing.id] = '😈 搞心态大师';
+  const bldKing = maxBy(p => p.stats.buildCount);
+  if (bldKing && bldKing.stats.buildCount > 0 && !map[bldKing.id]) map[bldKing.id] = '🏪 开店狂魔';
+  const invTop = maxBy(invGain);
+  if (invTop && invGain(invTop) > 0 && !map[invTop.id]) map[invTop.id] = '📈 大马股神';
+  const invBot = minBy(invGain);
+  if (invBot && invGain(invBot) < 0 && !map[invBot.id]) map[invBot.id] = '🥬 头号大韭菜';
+  return map;
+}
+
 function showResults() {
   const winner = byId(G.winner);
   const rank = G.players.slice().sort((a, b) => netWorth(b) - netWorth(a));
+  const titles = buildTitles(G.players);
+  const shareText = `🗞️《百万富翁 2026》第 ${G.round} 轮战报！\n冠军：${winner.name} (${fmtK(netWorth(winner))})\n` +
+    rank.map((p, k) => `${['🥇', '🥈', '🥉', '4️⃣'][k]} ${p.name} ${fmtK(netWorth(p))} ${titles[p.id] ? '[' + titles[p.id] + ']' : ''}`).join('\n');
   modal({
-    title: '🏆 百万富翁诞生！',
+    title: '🗞️ 本局结算海报',
+    wide: true,
     noPeek: false,
-    body: `<div class="card-face">${playerPortrait(winner, 72)}
-      <div class="huge" style="color:${winner.color};text-shadow:2px 2px 0 #000">${esc(winner.name)}</div>
-      <div>${ROLES[winner.role].icon}${ROLES[winner.role].name} · 第 ${G.round} 轮达成</div></div>
-      ${rank.map((p, k) => `<div class="rowline"><span>${['🥇', '🥈', '🥉', '4️⃣'][k]} <span class="swatch" style="background:${p.color}"></span> ${esc(p.name)}${p.bankrupt ? '（破产）' : ''}</span><b>${fmt(netWorth(p))}</b></div>`).join('')}`,
+    body: `<div class="poster-wrap">
+      <div class="poster-mast"><div class="sub">大马财经号外 · 第 ${G.round} 轮特刊</div><div class="huge" style="color:${winner.color};text-shadow:2px 2px 0 #000">🏆 ${esc(winner.name)} 登顶首富！</div></div>
+      <div style="display:flex;justify-content:center;align-items:center;gap:10px">${playerPortrait(winner, 64)}<div><b>${ROLES[winner.role].icon} ${ROLES[winner.role].name}</b><br>净资产 <b>${fmt(netWorth(winner))}</b></div></div>
+      ${rank.map((p, k) => `<div class="poster-row"><span>${['🥇', '🥈', '🥉', '4️⃣'][k]} <span class="swatch" style="background:${p.color}"></span> <b>${esc(p.name)}</b>${p.bankrupt ? '（破产）' : ''} ${titles[p.id] ? `<span class="title-tag">${titles[p.id]}</span>` : ''}</span><b>${fmtK(netWorth(p))}</b></div>`).join('')}
+    </div>`,
     buttons: [
-      { label: '🔁 同样设定再来一局', c: 'green', v: 'again' },
+      { label: '📋 复制战绩发群里', c: 'yellow', v: 'share' },
+      { label: '🔁 再来一局', c: 'green', v: 'again' },
       { label: '🏠 回大厅', c: 'grey', v: 'lobby' },
     ],
   }).then(v => {
-    if (v === 'again') { startFromSeats(readSeats()); }
+    if (v === 'share') { navigator.clipboard?.writeText(shareText).then(() => toast('已复制战绩！快去 WhatsApp 群炫耀吧')); showResults(); }
+    else if (v === 'again') { startFromSeats(readSeats()); }
     else if (v === 'lobby') { exitToLobby(); }
   });
 }
@@ -1986,7 +2110,7 @@ function deedHTML(idx, p) {
   </div>`;
 }
 
-function showDeed(idx) {
+async function showDeed(idx) {
   if (!G || isModalOpen()) return;
   const sq = SQ[idx];
   if (!BUYABLE.has(sq.t)) {
@@ -2002,7 +2126,125 @@ function showDeed(idx) {
     modal({ title: esc(sq.name), body: `<div class="card-face">${info}</div>`, buttons: [{ label: '关闭', c: 'grey' }] });
     return;
   }
-  modal({ title: '📄 地契', body: deedHTML(idx), buttons: [{ label: '关闭', c: 'grey' }] });
+  const st = G.props[idx];
+  const redeemCost = Math.round(SQ[idx].price * 0.55);
+  const owner = st ? byId(st.owner) : null;
+  const canRedeem = st && st.mortgaged && owner && isMyHumanTurn() && owner.id === cur().id && owner.cash >= redeemCost;
+  const res = await modal({
+    title: '📄 地契',
+    body: deedHTML(idx),
+    buttons: canRedeem ? [{ label: `🔓 赎回 ${fmtK(redeemCost)}`, c: 'green', v: 'redeem' }, { label: '关闭', c: 'grey' }] : [{ label: '关闭', c: 'grey' }],
+  });
+  if (res === 'redeem' && canRedeem) {
+    owner.cash -= redeemCost; st.mortgaged = false;
+    log(`🔓 ${esc(owner.name)} 赎回了 ${esc(SQ[idx].full || SQ[idx].name)}（-${fmtK(redeemCost)}）`, owner.color);
+    sfx('buy'); save(); render();
+  }
+}
+
+async function startAuction(idx) {
+  const sq = SQ[idx];
+  let price = Math.round(sq.price * 0.5);
+  let bidder = null;
+  const bidders = active();
+  log(`🔨 ${esc(sq.full || sq.name)} 流标，进入 10 秒全桌抢拍！（起拍 ${fmtK(price)}）`, '#7a2e0e');
+  let round = 0;
+  while (round < 3) {
+    round++;
+    let anyBid = false;
+    for (const bp of bidders) {
+      if (bp.bankrupt) continue;
+      if (bidder === bp.id) continue;
+      const nextBid = price + (sq.price >= 50000 ? 10000 : 5000);
+      if (bp.cash < nextBid) continue;
+      let want = false;
+      if (bp.type === 'human' && netMode === 'local') {
+        want = (await modal({
+          title: `🔨 抢拍：${esc(sq.full || sq.name)}（第 ${round}/3 轮）`,
+          body: `<div class="card-face">当前最高价：<b>${fmtK(price)}</b>${bidder ? `（${esc(byId(bidder).name)}）` : '（暂无出价）'}<br>轮到 <b>${esc(bp.name)}</b>（现金 ${fmtK(bp.cash)}）</div>`,
+          buttons: [{ label: `🙋 出价 ${fmtK(nextBid)}`, c: 'green', v: true }, { label: '放弃', c: 'grey', v: false }],
+        })) === true;
+      } else if (bp.type === 'ai') {
+        const cap = Math.round(sq.price * (bp.ai === 'wolf' ? 1.15 : bp.ai === 'smart' ? 0.95 : 0.7));
+        want = nextBid <= cap && bp.cash - nextBid >= 30000;
+      }
+      if (want) {
+        price = nextBid; bidder = bp.id; anyBid = true;
+        toast(`🔨 ${esc(bp.name)} 出价 ${fmtK(price)}！`, 1200);
+        sfx('coin');
+        await wait(260);
+      }
+    }
+    if (!anyBid) break;
+  }
+  if (bidder) {
+    const w = byId(bidder);
+    w.cash -= price;
+    G.props[idx] = { owner: w.id, houses: 0, boost: 0 };
+    stampIdx = idx; setTimeout(() => { stampIdx = -1; renderTiles(); }, 400);
+    log(`🔨 成交！${esc(w.name)} 以 ${fmtK(price)} 拍下 ${esc(sq.full || sq.name)}！`, w.color);
+    floatMoney(w, -price); sfx('buy');
+  } else {
+    log(`🔨 ${esc(sq.full || sq.name)} 无人出价，流拍。`);
+  }
+  render();
+}
+
+async function openTrade(p) {
+  const foes = active().filter(o => o.id !== p.id);
+  if (!foes.length) { toast('没有可交易的对手'); return; }
+  const tid = await modal({
+    title: '🤝 选择交易对象',
+    body: `<div class="card-face">和谁谈判换地？</div>`,
+    buttons: foes.map(o => ({ label: esc(o.name), c: 'blue', v: o.id })).concat([{ label: '取消', c: 'grey', v: null }]),
+  });
+  if (!tid) return;
+  const target = byId(tid);
+  const myProps = ownedBy(p).filter(i => !G.props[i].houses);
+  const foeProps = ownedBy(target).filter(i => !G.props[i].houses);
+  const mySel = new Set(), foeSel = new Set();
+  let giveCash = 0, wantCash = 0;
+  const draw = body => {
+    body.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <div class="m-card" style="flex-direction:column;align-items:stretch;--ac:${p.color}"><b>我方出（${esc(p.name)}）</b>
+        ${myProps.map(i => `<label style="display:flex;gap:4px;align-items:center"><input type="checkbox" data-my="${i}" ${mySel.has(i) ? 'checked' : ''}>${esc(SQ[i].name)} (${fmtK(SQ[i].price)})</label>`).join('') || '<span style="color:#6b4a22">无无分店地产</span>'}
+        <label>贴现金：<input id="tr-gc" type="number" min="0" max="${p.cash}" step="5000" value="${giveCash}" style="width:90px;background:#fff;color:#000;border:1px solid #b08a52"></label>
+      </div>
+      <div class="m-card" style="flex-direction:column;align-items:stretch;--ac:${target.color}"><b>想要（${esc(target.name)}）</b>
+        ${foeProps.map(i => `<label style="display:flex;gap:4px;align-items:center"><input type="checkbox" data-foe="${i}" ${foeSel.has(i) ? 'checked' : ''}>${esc(SQ[i].name)} (${fmtK(SQ[i].price)})</label>`).join('') || '<span style="color:#6b4a22">无无分店地产</span>'}
+        <label>要现金：<input id="tr-wc" type="number" min="0" max="${target.cash}" step="5000" value="${wantCash}" style="width:90px;background:#fff;color:#000;border:1px solid #b08a52"></label>
+      </div></div>`;
+    body.querySelectorAll('[data-my]').forEach(el => el.onchange = () => { const id = +el.dataset.my; el.checked ? mySel.add(id) : mySel.delete(id); });
+    body.querySelectorAll('[data-foe]').forEach(el => el.onchange = () => { const id = +el.dataset.foe; el.checked ? foeSel.add(id) : foeSel.delete(id); });
+    body.querySelector('#tr-gc').onchange = e => { giveCash = Math.max(0, Math.min(p.cash, +e.target.value || 0)); };
+    body.querySelector('#tr-wc').onchange = e => { wantCash = Math.max(0, Math.min(target.cash, +e.target.value || 0)); };
+  };
+  const send = await modal({ title: `🤝 交易谈判：${esc(p.name)} ⇄ ${esc(target.name)}`, wide: true, body: draw, buttons: [{ label: '📨 发出报价', c: 'green', v: 'send' }, { label: '取消', c: 'grey', v: null }] });
+  if (send !== 'send') return;
+  if (!mySel.size && !foeSel.size && !giveCash && !wantCash) { toast('请至少选择一项交换内容'); return; }
+  const myVal = giveCash + [...mySel].reduce((s, i) => s + SQ[i].price, 0);
+  const foeVal = wantCash + [...foeSel].reduce((s, i) => s + SQ[i].price, 0);
+  let ok = false;
+  if (target.type === 'human' && netMode === 'local') {
+    ok = (await modal({
+      title: `🤝 ${esc(target.name)} 是否接受报价？`,
+      body: `<div class="card-face"><b>${esc(p.name)}</b> 给你：${[...mySel].map(i => SQ[i].name).join('、') || '无'} + ${fmtK(giveCash)}<br>换取你的：${[...foeSel].map(i => SQ[i].name).join('、') || '无'} + ${fmtK(wantCash)}</div>`,
+      buttons: [{ label: '✅ 成交！', c: 'green', v: true }, { label: '拒绝', c: 'red', v: false }],
+    })) === true;
+  } else {
+    ok = myVal >= foeVal * 1.05;
+  }
+  if (ok) {
+    p.cash += wantCash - giveCash;
+    target.cash += giveCash - wantCash;
+    mySel.forEach(i => { G.props[i].owner = target.id; });
+    foeSel.forEach(i => { G.props[i].owner = p.id; });
+    log(`🤝 ${esc(p.name)} 与 ${esc(target.name)} 达成交易！`, '#15803d');
+    toast(`🤝 交易成交！`); sfx('buy'); save(); render();
+  } else {
+    log(`❌ ${esc(target.name)} 拒绝了 ${esc(p.name)} 的交易报价`);
+    toast(`❌ ${esc(target.name)} 拒绝了报价`);
+  }
 }
 
 async function offerBuy(p, idx) {
@@ -2030,17 +2272,20 @@ async function offerBuy(p, idx) {
     p.cash -= price;
     G.props[idx] = { owner: p.id, houses: 0, boost: 0 };
     log(`🏠 ${esc(p.name)} 买下 ${esc(sq.name)}（${fmt(price)}）`, p.color);
+    stampIdx = idx; setTimeout(() => { stampIdx = -1; renderTiles(); }, 400);
     floatMoney(p, -price);
     sfx('buy');
-    if (sq.t === 'prop' && ownsGroup(p, sq.g)) { log(`🎯 ${esc(p.name)} 集齐 ${GROUPS[sq.g].name}！可以盖房了`, '#7a2e0e'); toast(`🎯 ${esc(p.name)} 集齐 ${GROUPS[sq.g].name}！`); }
+    if (sq.t === 'prop' && ownsGroup(p, sq.g)) { log(`🎯 ${esc(p.name)} 集齐 ${GROUPS[sq.g].name}！可以开分店了`, '#7a2e0e'); toast(`🎯 ${esc(p.name)} 集齐 ${GROUPS[sq.g].name}！`); }
   } else if (choice === 'bnpl' && canBnpl) {
     G.props[idx] = { owner: p.id, houses: 0, boost: 0 };
+    stampIdx = idx; setTimeout(() => { stampIdx = -1; renderTiles(); }, 400);
     p.debts.push({ label: sq.name, per: bnplPer, left: 3 });
     log(`💳 ${esc(p.name)} 用先买后付拿下 ${esc(sq.name)}（3 期 × ${fmt(bnplPer)}）`, p.color);
     sfx('buy');
     if (sq.t === 'prop' && ownsGroup(p, sq.g)) { log(`🎯 ${esc(p.name)} 集齐 ${GROUPS[sq.g].name}！`, '#7a2e0e'); toast(`🎯 ${esc(p.name)} 集齐 ${GROUPS[sq.g].name}！`); }
   } else {
     log(`🚶 ${esc(p.name)} 放弃购买 ${esc(sq.name)}`);
+    await startAuction(idx);
   }
   render();
 }
@@ -2058,7 +2303,10 @@ async function startTurn() {
   if (p.type === 'human') {
     if (netMode === 'local') await handover(p);
     else toast(`轮到你了！${esc(p.name)}`, 2200);
+    beatFocusId = p.id;
     render();
+    await wait(350);
+    beatFocusId = null;
   } else if (isHost()) {
     await aiTurn(p);
   }
@@ -2131,9 +2379,10 @@ function newRound() {
   const m = G.market;
   const n = pick(NEWS);
   m.prev = { epf: m.epf, stock: m.stock, crypto: m.crypto };
+  const volMult = G.overheat ? 1.5 : 1;
   m.epf *= 1.02;
-  m.stock = Math.max(10, m.stock * (1 + rnd(-0.07, 0.09) + n.s));
-  m.crypto = Math.max(5, m.crypto * (1 + rnd(-0.22, 0.27) + n.c));
+  m.stock = Math.max(10, m.stock * (1 + (rnd(-0.07, 0.09) + n.s) * volMult));
+  m.crypto = Math.max(5, m.crypto * (1 + (rnd(-0.22, 0.27) + n.c) * volMult));
   m.hist = m.hist || { epf: [100], stock: [100], crypto: [100] };
   ['epf', 'stock', 'crypto'].forEach(k => { m.hist[k].push(Math.round(m[k])); if (m.hist[k].length > 10) m.hist[k].shift(); });
   m.news = n.text;
@@ -2314,7 +2563,7 @@ async function useItem(p, idx) {
     if (!foes.length) return;
     const tid = await modal({ title: '🕵️ 举报 LHDN 查税', body: '', buttons: foes.map(o => ({ label: esc(o.name), c: 'red', v: o.id })).concat([{ label: '取消', c: 'grey', v: null }]) });
     if (!tid) return;
-    p.items.splice(idx, 1);
+    p.items.splice(idx, 1); p.stats.sabotageCount++;
     const t = byId(tid);
     if (!(await checkCounter(p, t, '举报 LHDN'))) { sendToJail(t); toast(`🕵️ ${esc(t.name)} 被举报进 LHDN！`); }
   } else if (key === 'grab') {
@@ -2335,7 +2584,7 @@ async function useItem(p, idx) {
     if (!built.length) { toast('对手目前没有已开分店的地产'); return; }
     const i = await modal({ title: '⭐ 差评轰炸（2轮租金减半）', body: '', buttons: built.slice(0, 6).map(x => ({ label: `${esc(SQ[x].name)}(${esc(byId(G.props[x].owner).name)})`, c: 'red', v: x })).concat([{ label: '取消', c: 'grey', v: null }]) });
     if (i === null || i === undefined) return;
-    p.items.splice(idx, 1);
+    p.items.splice(idx, 1); p.stats.sabotageCount++;
     const target = byId(G.props[i].owner);
     if (!(await checkCounter(p, target, '差评轰炸'))) {
       G.props[i].badReview = 2;
@@ -2345,7 +2594,7 @@ async function useItem(p, idx) {
     if (!foes.length) return;
     const richest = foes.slice().sort((a, b) => b.cash - a.cash)[0];
     const take = Math.min(50000, Math.round(richest.cash * 0.1));
-    p.items.splice(idx, 1);
+    p.items.splice(idx, 1); p.stats.sabotageCount++;
     await pay(richest, take, p, '强制查账赔付');
     toast(`💸 强制查账！从 ${esc(richest.name)} 收到 ${fmtK(take)}`);
   } else if (key === 'insider') {
@@ -2354,7 +2603,7 @@ async function useItem(p, idx) {
     const c = Math.random() < 0.5 ? '📈 大涨' : '📉 大跌';
     await modal({ title: '🔮 内幕消息（仅你可见）', body: `<div class="card-face">内部人士透露下一轮走势：<br>📊 美股/AI 倾向：<b>${s}</b><br>🪙 加密货币倾向：<b>${c}</b></div>`, buttons: [{ label: '记住了', c: 'green' }] });
   } else if (key === 'flat') {
-    p.items.splice(idx, 1);
+    p.items.splice(idx, 1); p.stats.sabotageCount++;
     G.roadblocks = G.roadblocks || {};
     G.roadblocks[p.pos] = p.id;
     log(`🚧 ${esc(p.name)} 在「${esc(SQ[p.pos].name)}」放下「半夜爆胎」路障！`, '#d97706');
@@ -2395,6 +2644,8 @@ async function act(a) {
     await openAds(p);
   } else if (a === 'invest') {
     await openInvest(p);
+  } else if (a === 'trade') {
+    await openTrade(p);
   }
 }
 
@@ -2403,7 +2654,8 @@ function buildHouse(p, i) {
   const st = G.props[i];
   const cost = houseCostFor(p, i);
   if (!st || st.owner !== p.id || !ownsGroup(p, SQ[i].g) || st.houses >= 5 || p.cash < cost) return false;
-  p.cash -= cost; st.houses++;
+  p.cash -= cost; st.houses++; ensurePlayerExt(p); p.stats.buildCount++;
+  stampIdx = i; setTimeout(() => { stampIdx = -1; renderTiles(); }, 400);
   log(`🏗️ ${esc(p.name)} 在 ${esc(SQ[i].full || SQ[i].name)} ${st.houses >= 5 ? '升级为总部旗舰！' : '开第 ' + st.houses + ' 家分店'}（-${fmt(cost)}）`, p.color);
   sfx('buy');
   return true;
@@ -2475,6 +2727,7 @@ const ASSETS = [
 ];
 function invest(p, k, amt) {
   amt = Math.min(amt, p.cash); if (amt <= 0) return false;
+  ensurePlayerExt(p); p.invCost = (p.invCost || 0) + amt;
   p.cash -= amt; p.inv[k] += amt / G.market[k];
   log(`📈 ${esc(p.name)} 买入 ${ASSETS.find(a => a.k === k).name} ${fmt(amt)}`, p.color);
   sfx('coin'); return true;
@@ -2482,6 +2735,7 @@ function invest(p, k, amt) {
 function divest(p, k, amt) {
   const val = p.inv[k] * G.market[k];
   amt = Math.min(amt, val); if (amt <= 0) return false;
+  ensurePlayerExt(p); p.invCost = Math.max(0, (p.invCost || 0) - amt);
   p.inv[k] -= amt / G.market[k]; if (p.inv[k] * G.market[k] < 1) p.inv[k] = 0;
   p.cash += amt;
   log(`📉 ${esc(p.name)} 卖出 ${ASSETS.find(a => a.k === k).name} ${fmt(amt)}`, p.color);
