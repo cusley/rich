@@ -211,6 +211,9 @@
     filter: drop-shadow(-1px 1px 0 rgba(0,0,0,.45));
   }
   .tile .boost { position: absolute; top: 1px; left: 1px; z-index: 2; animation: bob 1s steps(2) infinite; }
+  .tile .bad-badge { position: absolute; top: 1px; left: 1px; z-index: 3; background: #dc2626; color: #fff; font-size: 9px; line-height: 11px; padding: 0 2px; border: 1px solid #000; }
+  .tile .blk-badge { position: absolute; top: 1px; left: 1px; z-index: 3; background: #0f172a; color: #f87171; font-size: 9px; line-height: 11px; padding: 0 2px; border: 1px solid #f87171; }
+  .tile .promo-badge { position: absolute; bottom: 1px; right: 1px; z-index: 3; background: #ec4899; color: #fff; font-size: 9px; line-height: 11px; padding: 0 2px; border: 1px solid #000; }
   .tile.chance { background: #fff4c2; }
   .tile.fate { background: #eadcff; }
   .tile.tax { background: #ffe1d6; }
@@ -323,8 +326,10 @@
   .ticker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
   .tick {
     background: rgba(30,41,59,.9); border: 1px solid rgba(148,163,184,.35);
-    padding: 4px 6px; text-align: center; color: #f8fafc;
+    padding: 4px 6px; text-align: center; color: #f8fafc; cursor: pointer;
+    transition: border-color .15s, background .15s;
   }
+  .tick:hover { border-color: #facc15; background: rgba(51,65,85,.95); }
   .tick.hot-up { border-color: #22c55e; box-shadow: inset 0 0 8px rgba(34,197,94,.22); }
   .tick.hot-dn { border-color: #ef4444; box-shadow: inset 0 0 8px rgba(239,68,68,.22); }
   .up { color: #4ade80; } .down { color: #f87171; }
@@ -361,6 +366,20 @@
   .pp .ibadge { padding: 1px 4px; background: rgba(30,41,59,.95); border: 1px solid rgba(250,204,21,.35); color: #e2e8f0; white-space: nowrap; }
   .pp .pchips { display: flex; flex-wrap: wrap; gap: 2px; }
   .pp .chipsq { width: 13px; height: 13px; border: 1px solid #000; font-size: 9px; line-height: 11px; text-align: center; color: #000; }
+  .pp .skill-btn {
+    width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 4px;
+    background: linear-gradient(180deg, #f59e0b, #d97706); color: #1e293b; border: 2px solid #000;
+    padding: 2px 6px; cursor: pointer; text-align: left; font-size: 11px;
+  }
+  .pp .skill-btn:hover:not(:disabled) { filter: brightness(1.1); }
+  .pp .skill-btn:disabled { background: rgba(51,65,85,.85); color: #94a3b8; border-color: rgba(148,163,184,.3); cursor: not-allowed; }
+  .pp .item-bar { display: flex; gap: 3px; flex-wrap: wrap; }
+  .pp .item-chip {
+    background: rgba(30,41,59,.95); border: 1px solid #38bdf8; color: #e0f2fe;
+    padding: 1px 4px; cursor: pointer; font-size: 10px; white-space: nowrap;
+  }
+  .pp .item-chip:hover { background: #0284c7; color: #fff; }
+  .pp .item-chip.passive { border-color: #a78bfa; color: #ede9fe; cursor: default; }
   .pp .warn { color: #fca5a5; }
   .pp .ok { color: #86efac; }
 
@@ -696,11 +715,43 @@ const PLATS = [5, 15, 25, 35];
 const BUYABLE = new Set(['prop', 'plat', 'util']);
 
 const ROLES = {
-  worker:     { name: '打工人',     icon: '👔', desc: '过起点薪水 +20%，稳扎稳打' },
-  influencer: { name: '网红',       icon: '🤳', desc: '平台过路费 +50%，直播/业配副业 ×1.5' },
-  founder:    { name: 'AI 创业者',  icon: '🧠', desc: '基建格租金 ×2，美股上涨时额外 +25%' },
+  worker:     { name: '打工人',     icon: '👔', desc: '过起点薪水+20%，查税罚款减30%' },
+  influencer: { name: '网红',       icon: '🤳', desc: '平台费减半，机会/副业收益×1.5' },
+  founder:    { name: 'AI 创业者',  icon: '🧠', desc: '基建租金×1.5，美股涨多赚20%' },
   investor:   { name: '房产投资者', icon: '🏘️', desc: '收购 9 折，开分店 8 折' },
 };
+const ROLE_SKILL = {
+  worker:     { name: '爆肝加班',   cd: 4, icon: '💪', desc: '立刻领起点薪水50%现金，下回合跳过购地' },
+  investor:   { name: '强行并购',   cd: 5, icon: '🤝', desc: '以原价130%强买对手无分店普通地产' },
+  influencer: { name: '带货/黑料',  cd: 4, icon: '📢', desc: '己方行业2回合+40%租金，或对手产业归零' },
+  founder:    { name: '发版割韭菜', cd: 5, icon: '📉', desc: '拉升或砸盘美股/加密币 ±15%~25%' },
+};
+const ITEMS = {
+  lhdn:    { name: '举报LHDN', icon: '🕵️', desc: '把指定对手送去LHDN查账并停1回合', passive: false },
+  grab:    { name: '呼叫Grab', icon: '🚗', desc: '本回合不掷骰，自选1~6点前进', passive: false },
+  review:  { name: '差评轰炸', icon: '⭐', desc: '对手有分店地产2回合租金减半', passive: false },
+  audit:   { name: '强制查账', icon: '💸', desc: '现金最多对手付你10%现金(上限50K)', passive: false },
+  lawyer:  { name: '律师函',   icon: '⚖️', desc: '自动反制举报/差评/并购并罚对方15K', passive: true },
+  mc:      { name: '装病MC',   icon: '🤒', desc: '踩到对手地产时可免除本次租金', passive: true },
+  insider: { name: '内幕消息', icon: '🔮', desc: '偷看下一轮市场指数涨跌方向', passive: false },
+};
+const ITEM_KEYS = Object.keys(ITEMS);
+const MAX_ITEMS = 3;
+function ensurePlayerExt(p) {
+  if (typeof p.skillCd !== 'number') p.skillCd = 0;
+  if (!Array.isArray(p.items)) p.items = [];
+  if (typeof p.noBuyNext !== 'boolean') p.noBuyNext = false;
+  return p;
+}
+function giveItem(p, key) {
+  ensurePlayerExt(p);
+  if (p.items.length >= MAX_ITEMS) return false;
+  const k = key || pick(ITEM_KEYS);
+  p.items.push(k);
+  log(`🎁 ${esc(p.name)} 获得道具「${ITEMS[k].icon}${ITEMS[k].name}」`, '#0284c7');
+  if (p.type === 'human') toast(`🎁 获得道具：${ITEMS[k].icon}${ITEMS[k].name}`);
+  return true;
+}
 const AI_LV = {
   chill: { name: '佛系', reserve: 150000 },
   smart: { name: '精明', reserve: 70000 },
@@ -924,6 +975,7 @@ function netWorth(p) { return p.bankrupt ? 0 : p.cash + propValue(p) + invValue(
 
 function calcRent(idx, dice, opts = {}) {
   const sq = SQ[idx], st = G.props[idx]; if (!st) return 0;
+  if (st.blacked > 0) return 0;
   const owner = byId(st.owner);
   let r = 0;
   if (sq.t === 'prop') {
@@ -934,12 +986,15 @@ function calcRent(idx, dice, opts = {}) {
     r = 5000 * Math.pow(2, n - 1);
     if (owner.role === 'influencer') r *= 1.5;
     if (opts.double) r *= 2;
+    if (opts.payer && opts.payer.role === 'influencer') r *= 0.5;
   } else if (sq.t === 'util') {
     const n = countType(owner, 'util');
     r = (dice || 7) * (n === 2 ? 2000 : 800);
-    if (owner.role === 'founder') r *= 2;
+    if (owner.role === 'founder') r *= 1.5;
   }
   if (st.boost > 0) r *= 2;
+  if (st.promo > 0) r *= 1.4;
+  if (st.badReview > 0) r *= 0.5;
   return Math.round(r);
 }
 function rentPreview(idx) {
@@ -1042,7 +1097,12 @@ function tileHTML(i) {
       : `<div class="tprice">${fmtK(sq.price)}</div>`;
   } else if (sq.t === 'tax') price = `<div class="tprice" style="color:#b91c1c">-${fmtK(sq.amount)}</div>`;
   const corner = owner ? `<span class="own-corner" style="--oc:${owner.color}"></span>` : '';
-  return `${band}<div class="tbody">${icon}<div class="tname">${esc(sq.name)}</div>${price}</div>${corner}${st && st.boost > 0 ? `<span class="boost">${pxIcon(ICONS.star, 14)}</span>` : ''}${pawns}`;
+  let statusBadge = '';
+  if (st && st.blacked > 0) statusBadge = `<span class="blk-badge">黑料停收</span>`;
+  else if (st && st.badReview > 0) statusBadge = `<span class="bad-badge">1★减半</span>`;
+  else if (st && st.boost > 0) statusBadge = `<span class="boost">${pxIcon(ICONS.star, 14)}</span>`;
+  const promoBadge = st && st.promo > 0 ? `<span class="promo-badge">+40%</span>` : '';
+  return `${band}<div class="tbody">${icon}<div class="tname">${esc(sq.name)}</div>${price}</div>${corner}${statusBadge}${promoBadge}${pawns}`;
 }
 
 let trailIdx = -1;
@@ -1065,9 +1125,9 @@ function renderTiles() {
 }
 
 function panelHTML(p) {
-  const goalNow = () => (G && G.goal) ? G.goal : GOAL;
+  ensurePlayerExt(p);
   const nw = netWorth(p);
-  const pct = Math.max(0, Math.min(100, nw / goalNow() * 100));
+  const pct = Math.max(0, Math.min(100, nw / ((G && G.goal) || GOAL) * 100));
   const chips = ownedBy(p).map(i => {
     const sq = SQ[i];
     if (sq.t === 'prop') return `<span class="chipsq" title="${esc(sq.full || sq.name)}" style="background:${GROUPS[sq.g].color}">${G.props[i].houses ? (G.props[i].houses >= 5 ? '★' : G.props[i].houses) : ''}</span>`;
@@ -1080,14 +1140,29 @@ function panelHTML(p) {
     cryptoV >= 1 ? `<span class="ibadge">币 ${fmtK(cryptoV)}</span>` : '',
   ].filter(Boolean).join('');
   const debt = debtTotal(p);
+  const isMeNow = isMyHumanTurn() && p.id === cur().id && !busy;
+  const sk = ROLE_SKILL[p.role];
+  const skReady = p.skillCd <= 0;
+  const skBtn = `<button class="skill-btn" data-skill="${p.id}" ${isMeNow && skReady ? '' : 'disabled'} title="${esc(sk.desc)}"><span>${sk.icon} ${sk.name}</span><span>${skReady ? '可用' : 'CD:' + p.skillCd}</span></button>`;
+  const hideItems = netMode === 'online' && p.netId !== myNetId && p.type === 'human';
+  const itemHtml = p.items.length
+    ? `<div class="item-bar">${hideItems ? `<span class="ibadge">🎴 道具 ×${p.items.length}</span>` : p.items.map((k, idx) => {
+        const it = ITEMS[k]; if (!it) return '';
+        if (it.passive) return `<span class="item-chip passive" title="${esc(it.desc)}">${it.icon}${it.name}</span>`;
+        return `<button class="item-chip" data-item="${idx}" ${isMeNow ? '' : 'disabled'} title="${esc(it.desc)}">${it.icon}${it.name}</button>`;
+      }).join('')}</div>`
+    : '';
   return `<div class="inner">
     <div class="phead">${playerPortrait(p, 34)}
       <div style="min-width:0;flex:1"><div class="pname">${esc(p.name)}${p.bankrupt ? ' 💀' : ''}</div><span class="rbadge">${ROLES[p.role].icon} ${ROLES[p.role].name}</span></div>
     </div>
     <div class="stats"><span class="cash">${pxIcon(ICONS.coin, 12)} ${fmtK(p.cash)}</span><span class="nw ${nw < 0 ? 'neg' : ''}">净 ${fmtK(nw)}</span></div>
     <div class="bar"><i style="width:${pct}%"></i></div>
+    ${skBtn}
+    ${itemHtml}
     ${invBadges ? `<div class="inv-badges">${invBadges}</div>` : ''}
     ${debt > 0 ? `<div class="warn">💳 欠 ${fmtK(debt)}</div>` : ''}
+    ${p.noBuyNext ? `<div class="warn">⏳ 下回合跳过购地</div>` : ''}
     ${p.inJail ? `<div class="warn">🕵️ 查账 ${p.jailTries + 1}/3</div>` : ''}
     ${p.jailCards ? `<div class="ok">${pxIcon(ICONS.key, 12)} ×${p.jailCards}</div>` : ''}
     ${chips ? `<div class="pchips">${chips}</div>` : ''}
@@ -1168,9 +1243,9 @@ function renderCenter() {
       <div class="sec-actions">${sec}</div>
     </div>
     <div class="ticker">
-      <div class="tick ${tickCls(m.epf, m.prev && m.prev.epf)}">EPF/ASB<br>${m.epf.toFixed(0)} ${arrow(m.epf, m.prev && m.prev.epf)}</div>
-      <div class="tick ${tickCls(m.stock, m.prev && m.prev.stock)}">美股/AI<br>${m.stock.toFixed(0)} ${arrow(m.stock, m.prev && m.prev.stock)}</div>
-      <div class="tick ${tickCls(m.crypto, m.prev && m.prev.crypto)}">加密币<br>${m.crypto.toFixed(0)} ${arrow(m.crypto, m.prev && m.prev.crypto)}</div>
+      <div class="tick ${tickCls(m.epf, m.prev && m.prev.epf)}" data-act="invest">EPF/ASB<br>${m.epf.toFixed(0)} ${arrow(m.epf, m.prev && m.prev.epf)}</div>
+      <div class="tick ${tickCls(m.stock, m.prev && m.prev.stock)}" data-act="invest">美股/AI<br>${m.stock.toFixed(0)} ${arrow(m.stock, m.prev && m.prev.stock)}</div>
+      <div class="tick ${tickCls(m.crypto, m.prev && m.prev.crypto)}" data-act="invest">加密币<br>${m.crypto.toFixed(0)} ${arrow(m.crypto, m.prev && m.prev.crypto)}</div>
     </div>
     <div class="news">📰 ${esc(m.news || '新年开市，祝大家发大财！')}</div>
     <div class="recent">${recent || '<div>游戏开始！</div>'}</div>`;
@@ -1353,6 +1428,7 @@ async function raiseFunds(p, need) {
 }
 
 async function pay(p, amt, to, reason) {
+  if (!to && p.role === 'worker') amt = amt * 0.7;
   amt = Math.round(amt);
   if (amt <= 0 || p.bankrupt) return true;
   if (p.cash < amt) await raiseFunds(p, amt);
@@ -1734,30 +1810,62 @@ async function drawCard(p, kind, dice) {
     await wait(700);
   }
   await card.fx(p, { dice });
+  if (kind === 'chance' && !p.bankrupt && Math.random() < 0.45) giveItem(p);
 }
 
 // ---------------- Landing resolution ----------------
 async function resolve(p, dice, opts = {}) {
   if (p.bankrupt || G.phase === 'over') return;
+  ensurePlayerExt(p);
   const sq = SQ[p.pos];
   if (BUYABLE.has(sq.t)) {
     const st = G.props[p.pos];
-    if (!st) await offerBuy(p, p.pos);
-    else if (st.owner !== p.id) {
+    if (!st) {
+      if (p.noBuyNext) { p.noBuyNext = false; log(`⏳ ${esc(p.name)} 因加班跳过购地`); }
+      else await offerBuy(p, p.pos);
+    } else if (st.owner !== p.id) {
       const owner = byId(st.owner);
       if (!owner.bankrupt) {
-        const rent = calcRent(p.pos, dice, opts);
-        await pay(p, rent, owner, `${sq.name} ${sq.t === 'plat' ? '流量费' : sq.t === 'util' ? '使用费' : '租金'}`);
+        const rent = calcRent(p.pos, dice, { ...opts, payer: p });
+        if (rent <= 0) { log(`🚫 ${esc(sq.full || sq.name)} 遭黑料停收，${esc(p.name)} 免付租金！`); }
+        else {
+          const mcIdx = p.items.indexOf('mc');
+          if (mcIdx >= 0 && rent >= 10000) {
+            let useMc = false;
+            if (p.type === 'human') {
+              useMc = (await modal({
+                title: '🤒 要用「装病 MC」免租金吗？',
+                body: `<div class="card-face">应付 <b>${esc(owner.name)}</b> ${fmt(rent)}（${esc(sq.full || sq.name)}）。<br>使用 <b>装病 MC</b> 可直接免除本次租金！</div>`,
+                buttons: [{ label: '🤒 使用 MC 免租', c: 'green', v: true }, { label: '照付', c: 'grey', v: false }],
+              })) === true;
+            } else { useMc = rent >= 25000; }
+            if (useMc) {
+              p.items.splice(mcIdx, 1);
+              log(`🤒 ${esc(p.name)} 出示装病 MC，免付 ${fmt(rent)} 租金！`, '#7e22ce');
+              toast(`🤒 ${esc(p.name)} 装病免租！`);
+              render(); return;
+            }
+          }
+          await pay(p, rent, owner, `${sq.full || sq.name} ${sq.t === 'plat' ? '流量费' : sq.t === 'util' ? '使用费' : '租金'}`);
+        }
       }
     }
   } else if (sq.t === 'tax') {
-    await pay(p, sq.amount, null, sq.name);
+    await pay(p, sq.amount, null, sq.full || sq.name);
   } else if (sq.t === 'chance' || sq.t === 'fate') {
     await drawCard(p, sq.t, dice);
   } else if (sq.t === 'gojail') {
     sendToJail(p);
   } else if (sq.t === 'park') {
-    log(`☕ ${esc(p.name)} 在 Mamak 档叹 Teh Tarik，休息一下`);
+    log(`☕ ${esc(p.name)} 在 Mamak 档叹 Teh Tarik`);
+    if (p.items.length < MAX_ITEMS && p.cash >= 25000 && p.type === 'human') {
+      const buy = await modal({
+        title: '☕ Mamak 黑市摊',
+        body: `<div class="card-face">老板神秘地递出一张<b>随机互害道具卡</b>，只要 <b>RM25,000</b>！<br>（当前道具 ${p.items.length}/${MAX_ITEMS}）</div>`,
+        buttons: [{ label: '🎁 买一张 (25K)', c: 'yellow', v: true }, { label: '先不买', c: 'grey', v: false }],
+      });
+      if (buy) { p.cash -= 25000; giveItem(p); }
+    }
   }
   render();
 }
@@ -1968,9 +2076,181 @@ function newRound() {
       }
     });
   }
-  Object.values(G.props).forEach(st => { if (st.boost > 0) st.boost--; });
+  Object.values(G.props).forEach(st => {
+    if (st.boost > 0) st.boost--;
+    if (st.promo > 0) st.promo--;
+    if (st.badReview > 0) st.badReview--;
+    if (st.blacked > 0) st.blacked--;
+  });
+  G.players.forEach(p => { ensurePlayerExt(p); if (p.skillCd > 0) p.skillCd--; });
   log(`📰 第 ${G.round} 轮开市：${n.text}`, '#1d4ed8');
   toast(`📰 第 ${G.round} 轮：${n.text}`);
+}
+
+// ---------------- Active Skills & Item Cards ----------------
+async function checkCounter(attacker, target, label) {
+  ensurePlayerExt(target);
+  const li = target.items.indexOf('lawyer');
+  if (li < 0) return false;
+  let use = false;
+  if (target.type === 'human' && netMode === 'local') {
+    use = (await modal({
+      title: `⚖️ ${esc(target.name)} 触发反制！`,
+      body: `<div class="card-face"><b>${esc(attacker.name)}</b> 对你使用了「${label}」！<br>打出 <b>律师函警告</b> 可无效化并罚对方 <b>RM15,000</b>！</div>`,
+      buttons: [{ label: '⚖️ 发出律师函！', c: 'red', v: true }, { label: '忍了', c: 'grey', v: false }],
+    })) === true;
+  } else {
+    use = true;
+  }
+  if (use) {
+    target.items.splice(li, 1);
+    log(`⚖️ ${esc(target.name)} 发出律师函，反制了 ${esc(attacker.name)} 的「${label}」！`, '#7e22ce');
+    toast(`⚖️ ${esc(target.name)} 律师函反制！罚 ${esc(attacker.name)} 15K`);
+    await pay(attacker, 15000, target, '律师函反制罚单');
+    return true;
+  }
+  return false;
+}
+
+async function useSkill(p) {
+  ensurePlayerExt(p);
+  if (p.skillCd > 0 || busy || G.phase === 'over') return;
+  const sk = ROLE_SKILL[p.role];
+  if (p.role === 'worker') {
+    const bonus = Math.round(SALARY * 1.2 * 0.5);
+    gain(p, bonus, '💪 爆肝加班');
+    p.noBuyNext = true; p.skillCd = sk.cd;
+    toast(`💪 爆肝加班 +${fmtK(bonus)}（下回合跳过购地）`);
+  } else if (p.role === 'investor') {
+    const targets = Object.keys(G.props).map(Number).filter(i => {
+      const st = G.props[i];
+      return SQ[i].t === 'prop' && st.owner !== p.id && !st.houses && p.cash >= Math.round(SQ[i].price * 1.3);
+    });
+    if (!targets.length) { toast('没有可并购的无分店对手地产（或现金不足130%）'); return; }
+    const pickIdx = await modal({
+      title: '🤝 强行并购（130% 原价）',
+      body: `<div class="card-face">选择一块对手的无分店普通地产强行收购：</div>`,
+      buttons: targets.slice(0, 6).map(i => ({ label: `${esc(SQ[i].name)} (${fmtK(SQ[i].price * 1.3)})`, c: 'yellow', v: i })).concat([{ label: '取消', c: 'grey', v: null }]),
+    });
+    if (pickIdx === null || pickIdx === undefined) return;
+    const cost = Math.round(SQ[pickIdx].price * 1.3);
+    const oldOwner = byId(G.props[pickIdx].owner);
+    p.skillCd = sk.cd;
+    if (!(await checkCounter(p, oldOwner, '强行并购'))) {
+      p.cash -= cost;
+      oldOwner.cash += cost;
+      G.props[pickIdx].owner = p.id;
+      log(`🤝 ${esc(p.name)} 以 ${fmt(cost)} 强行并购了 ${esc(oldOwner.name)} 的 ${esc(SQ[pickIdx].full || SQ[pickIdx].name)}！`, p.color);
+      floatMoney(p, -cost); floatMoney(oldOwner, cost);
+      sfx('buy');
+      toast(`🤝 强行并购 ${esc(SQ[pickIdx].name)} 成功！`);
+    }
+  } else if (p.role === 'influencer') {
+    const mode = await modal({
+      title: '📢 带货 / 发黑料（2 回合）',
+      body: `<div class="card-face">选择一种操作：</div>`,
+      buttons: [{ label: '📈 己方产业 +40%', c: 'green', v: 'promo' }, { label: '🚫 对手产业归零', c: 'red', v: 'black' }, { label: '取消', c: 'grey', v: null }],
+    });
+    if (!mode) return;
+    if (mode === 'promo') {
+      const mine = ownedBy(p);
+      if (!mine.length) { toast('你还没有任何产业'); return; }
+      const i = await modal({
+        title: '选一项己方产业（+40% 租金 ×2 轮）',
+        body: '',
+        buttons: mine.slice(0, 6).map(x => ({ label: esc(SQ[x].name), c: 'green', v: x })).concat([{ label: '取消', c: 'grey', v: null }]),
+      });
+      if (i === null || i === undefined) return;
+      G.props[i].promo = 2; p.skillCd = sk.cd;
+      log(`📢 ${esc(p.name)} 给 ${esc(SQ[i].full || SQ[i].name)} 直播带货，2 轮租金 +40%！`, p.color);
+    } else {
+      const foes = Object.keys(G.props).map(Number).filter(x => G.props[x].owner !== p.id);
+      if (!foes.length) { toast('对手还没有产业'); return; }
+      const i = await modal({
+        title: '发黑料封杀（2 轮租金归零）',
+        body: '',
+        buttons: foes.slice(0, 6).map(x => ({ label: `${esc(SQ[x].name)}(${esc(byId(G.props[x].owner).name)})`, c: 'red', v: x })).concat([{ label: '取消', c: 'grey', v: null }]),
+      });
+      if (i === null || i === undefined) return;
+      const target = byId(G.props[i].owner);
+      p.skillCd = sk.cd;
+      if (!(await checkCounter(p, target, '发黑料'))) {
+        G.props[i].blacked = 2;
+        log(`🚫 ${esc(p.name)} 发黑料封杀 ${esc(SQ[i].full || SQ[i].name)}，2 轮无法收租！`, '#dc2626');
+      }
+    }
+  } else if (p.role === 'founder') {
+    const asset = await modal({
+      title: '📉 发版割韭菜（±15%~25%）',
+      body: `<div class="card-face">选择要操盘的市场指数：</div>`,
+      buttons: [{ label: '📊 美股 / AI', c: 'blue', v: 'stock' }, { label: '🪙 加密货币', c: 'yellow', v: 'crypto' }, { label: '取消', c: 'grey', v: null }],
+    });
+    if (!asset) return;
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    const pct = rnd(0.15, 0.25) * dir;
+    G.market.prev = { epf: G.market.epf, stock: G.market.stock, crypto: G.market.crypto };
+    G.market[asset] = Math.max(5, G.market[asset] * (1 + pct));
+    G.market.hist = G.market.hist || { epf: [100], stock: [100], crypto: [100] };
+    G.market.hist[asset].push(Math.round(G.market[asset]));
+    if (G.market.hist[asset].length > 10) G.market.hist[asset].shift();
+    p.skillCd = sk.cd;
+    const label = asset === 'stock' ? '美股/AI' : '加密货币';
+    log(`📉 ${esc(p.name)} 发动「发版割韭菜」，${label} 瞬间 ${dir > 0 ? '暴涨' : '闪崩'} ${Math.abs(Math.round(pct * 100))}%！`, '#7e22ce');
+    toast(`${dir > 0 ? '🔥' : '🔻'} ${label} ${dir > 0 ? '+' : ''}${Math.round(pct * 100)}%！`);
+  }
+  save(); render(); checkWin();
+}
+
+async function useItem(p, idx) {
+  ensurePlayerExt(p);
+  const key = p.items[idx];
+  if (!key || ITEMS[key].passive || busy || G.phase === 'over') return;
+  const foes = active().filter(o => o.id !== p.id);
+  if (key === 'lhdn') {
+    if (!foes.length) return;
+    const tid = await modal({ title: '🕵️ 举报 LHDN 查税', body: '', buttons: foes.map(o => ({ label: esc(o.name), c: 'red', v: o.id })).concat([{ label: '取消', c: 'grey', v: null }]) });
+    if (!tid) return;
+    p.items.splice(idx, 1);
+    const t = byId(tid);
+    if (!(await checkCounter(p, t, '举报 LHDN'))) { sendToJail(t); toast(`🕵️ ${esc(t.name)} 被举报进 LHDN！`); }
+  } else if (key === 'grab') {
+    if (!(G.phase === 'roll' || (G.phase === 'action' && G.canRollAgain))) { toast('请在掷骰前使用呼叫 Grab'); return; }
+    const steps = await modal({ title: '🚗 呼叫 Grab（自选点数）', body: '', buttons: [1, 2, 3, 4, 5, 6].map(n => ({ label: `前进 ${n} 格`, c: 'green', v: n })).concat([{ label: '取消', c: 'grey', v: null }]) });
+    if (!steps) return;
+    p.items.splice(idx, 1);
+    busy = true;
+    try {
+      G.canRollAgain = false;
+      log(`🚗 ${esc(p.name)} 呼叫 Grab 精准前进 ${steps} 格！`, p.color);
+      await moveBy(p, steps); await resolve(p, steps);
+      if (G.phase !== 'over') G.phase = 'action';
+      checkWin();
+    } finally { busy = false; }
+  } else if (key === 'review') {
+    const built = Object.keys(G.props).map(Number).filter(i => G.props[i].owner !== p.id && G.props[i].houses > 0);
+    if (!built.length) { toast('对手目前没有已开分店的地产'); return; }
+    const i = await modal({ title: '⭐ 差评轰炸（2轮租金减半）', body: '', buttons: built.slice(0, 6).map(x => ({ label: `${esc(SQ[x].name)}(${esc(byId(G.props[x].owner).name)})`, c: 'red', v: x })).concat([{ label: '取消', c: 'grey', v: null }]) });
+    if (i === null || i === undefined) return;
+    p.items.splice(idx, 1);
+    const target = byId(G.props[i].owner);
+    if (!(await checkCounter(p, target, '差评轰炸'))) {
+      G.props[i].badReview = 2;
+      log(`⭐ ${esc(p.name)} 给 ${esc(SQ[i].full || SQ[i].name)} 刷 1 星差评，2 轮租金减半！`, '#dc2626');
+    }
+  } else if (key === 'audit') {
+    if (!foes.length) return;
+    const richest = foes.slice().sort((a, b) => b.cash - a.cash)[0];
+    const take = Math.min(50000, Math.round(richest.cash * 0.1));
+    p.items.splice(idx, 1);
+    await pay(richest, take, p, '强制查账赔付');
+    toast(`💸 强制查账！从 ${esc(richest.name)} 收到 ${fmtK(take)}`);
+  } else if (key === 'insider') {
+    p.items.splice(idx, 1);
+    const s = Math.random() < 0.5 ? '📈 上涨' : '📉 下跌';
+    const c = Math.random() < 0.5 ? '📈 大涨' : '📉 大跌';
+    await modal({ title: '🔮 内幕消息（仅你可见）', body: `<div class="card-face">内部人士透露下一轮走势：<br>📊 美股/AI 倾向：<b>${s}</b><br>🪙 加密货币倾向：<b>${c}</b></div>`, buttons: [{ label: '记住了', c: 'green' }] });
+  }
+  save(); render();
 }
 
 // ---------------- Human actions ----------------
@@ -2550,6 +2830,10 @@ function showRules() {
 
 // ---------------- Wire up ----------------
 document.addEventListener('click', e => {
+  const skBtn = e.target.closest('[data-skill]');
+  if (skBtn && !skBtn.disabled && isMyHumanTurn()) { useSkill(cur()); return; }
+  const itBtn = e.target.closest('[data-item]');
+  if (itBtn && !itBtn.disabled && isMyHumanTurn()) { useItem(cur(), +itBtn.dataset.item); return; }
   const btn = e.target.closest('[data-act]');
   if (btn && !btn.disabled) act(btn.dataset.act);
 });
