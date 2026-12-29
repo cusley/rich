@@ -588,6 +588,29 @@
   .hustle button { text-align: left; white-space: normal; min-height: 64px; }
   #peekbar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 60; }
 
+  /* Online pending overlay (auction / trade / lawyer counter) */
+  #online-pending {
+    position: fixed; inset: 0; background: rgba(6,10,14,.58);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 65; padding: 12px;
+  }
+  .op-box {
+    width: min(460px, 100%); max-height: 88dvh; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .op-bar { height: 8px; background: rgba(0,0,0,.22); border: 1px solid #3b2a1a; overflow: hidden; }
+  .op-bar i { display: block; height: 100%; background: linear-gradient(90deg, #f59e0b, #ef4444); transition: width .2s linear; }
+  #turn-timer {
+    display: inline-block; padding: 1px 6px; margin-left: 6px;
+    background: rgba(30,41,59,.95); border: 1px solid #facc15; color: #fef08a; font-size: 12px;
+  }
+  #turn-timer.urgent { background: #b91c1c; border-color: #fef08a; color: #fff; animation: timerPulse .6s ease-in-out infinite alternate; }
+  @keyframes timerPulse { from { opacity: 1; } to { opacity: .65; } }
+  .wait-role-sel {
+    background: #fffdf6; color: #2a1d12; border: 1px solid #b08a52;
+    padding: 1px 3px; font-size: 12px; margin-left: 4px;
+  }
+
   /* Handover */
   #handover { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.55); cursor: pointer; }
   #handover .ho { text-align: center; padding: 18px 28px; display: flex; flex-direction: column; gap: 8px; align-items: center; animation: pop .25s ease-out; }
@@ -726,6 +749,7 @@
   </div>
 </div>
 <div id="peekbar" class="hidden"><button class="pbtn yellow lg" id="peek-return">↩ 返回弹窗</button></div>
+<div id="online-pending" class="hidden"></div>
 <div id="handover" class="hidden"></div>
 <div id="toasts"></div>
 <div id="tile-tip" class="hidden"></div>
@@ -1016,6 +1040,12 @@ let logOpen = false;
 let lastSeenLog = 0;
 
 // Online multiplayer state
+const TURN_TIMEOUT_MS = 45000;
+const AUCTION_MS = 10000;
+const AUCTION_EXTEND_MS = 8000;
+const TRADE_MS = 25000;
+const COUNTER_MS = 8000;
+
 let netMode = 'local'; // 'local' | 'online'
 let sb = null;
 let myNetId = null;
@@ -1023,17 +1053,30 @@ let roomCode = null;
 let roomRow = null;
 let roomChannel = null;
 let roomPollTimer = null;
+let onlineTickTimer = null;
 let isPushing = false;
 let aiRunning = false;
+let resolvingPending = false;
 let lastOnlineTurnKey = '';
+let lastPendingKey = '';
+let lastAiBidAt = 0;
+let lastAutoActAt = 0;
+let lastHostFailoverAt = 0;
 
+const hasPending = () => !!(G && G.pending);
+const myOnlinePlayer = () => (G && netMode === 'online') ? G.players.find(p => p.netId === myNetId) : null;
 const isHost = () => netMode === 'local' || (roomRow && roomRow.host_id === myNetId);
 const isMyHumanTurn = () => {
-  if (!G || G.phase === 'over') return false;
+  if (!G || G.phase === 'over' || hasPending()) return false;
   const p = cur();
   if (!p || p.type !== 'human') return false;
   return netMode === 'local' || p.netId === myNetId;
 };
+function clearPendingAndResetTimer() {
+  if (!G) return;
+  G.pending = null;
+  if (netMode === 'online' && G.phase !== 'over') G.turnDeadline = Date.now() + TURN_TIMEOUT_MS;
+}
 function getMyNetId() {
   if (myNetId) return myNetId;
   let id = localStorage.getItem(NET_ID_KEY);
@@ -1394,8 +1437,14 @@ function renderCenter() {
   const hint = canDiceRoll ? (G.canRollAgain ? '双数！点击 / 拖甩 / [空格] 再掷' : (p.inJail ? '点击 / 拖甩求双数出狱' : '点击 / 拖甩 / [空格] 掷骰')) : (G.phase === 'over' ? '本局已结束' : isMyHumanTurn() ? '管理资产或结束回合' : '等待当前玩家');
   const { ctx, sec } = actionButtons();
   const bubble = diceBubbleText ? `<div class="dice-bubble ${diceBubbleDbl ? 'dbl' : ''}">${diceBubbleText}</div>` : '';
+  const timerHtml = (netMode === 'online' && G.phase !== 'over' && !G.pending && G.turnDeadline)
+    ? (() => {
+        const left = Math.max(0, Math.ceil((G.turnDeadline - Date.now()) / 1000));
+        return `<span id="turn-timer" class="${left <= 10 ? 'urgent' : ''}">⏱ ${left}s</span>`;
+      })()
+    : '';
   $('#center-card').innerHTML = `
-    <div class="c-head"><span class="big c-brand">百万富翁 2026</span><span class="c-meta">第 ${G.round} 轮 | 目标 ${fmtK((G && G.goal) || GOAL)}</span></div>
+    <div class="c-head"><span class="big c-brand">百万富翁 2026</span><span class="c-meta">第 ${G.round} 轮 | 目标 ${fmtK((G && G.goal) || GOAL)}${timerHtml}</span></div>
     <div class="c-turn" id="c-status">${status}</div>
     <div class="c-mid">
       <div class="dice-wrap">
@@ -2408,6 +2457,20 @@ async function openTrade(p) {
   const send = await modal({ title: `🤝 交易谈判：${esc(p.name)} ⇄ ${esc(target.name)}`, wide: true, body: draw, buttons: [{ label: '📨 发出报价', c: 'green', v: 'send' }, { label: '取消', c: 'grey', v: null }] });
   if (send !== 'send') return;
   if (!mySel.size && !foeSel.size && !giveCash && !wantCash) { toast('请至少选择一项交换内容'); return; }
+  if (netMode === 'online' && target.type === 'human') {
+    G.pending = {
+      kind: 'trade',
+      id: Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+      fromId: p.id, toId: target.id,
+      giveProps: [...mySel], wantProps: [...foeSel],
+      giveCash, wantCash,
+      expiresAt: Date.now() + TRADE_MS,
+    };
+    log(`📨 ${esc(p.name)} 向 ${esc(target.name)} 发出交易报价…`, p.color);
+    toast(`📨 已发出交易报价，等待 ${esc(target.name)} 回应`);
+    save(); render(); renderPendingOnline();
+    return;
+  }
   const myVal = giveCash + [...mySel].reduce((s, i) => s + SQ[i].price, 0);
   const foeVal = wantCash + [...foeSel].reduce((s, i) => s + SQ[i].price, 0);
   let ok = false;
@@ -2471,6 +2534,10 @@ async function offerBuy(p, idx) {
     if (sq.t === 'prop' && ownsGroup(p, sq.g)) { log(`🎯 ${esc(p.name)} 集齐 ${GROUPS[sq.g].name}！`, '#7a2e0e'); toast(`🎯 ${esc(p.name)} 集齐 ${GROUPS[sq.g].name}！`); }
   } else {
     log(`🚶 ${esc(p.name)} 放弃购买 ${esc(sq.name)}`);
+    if (netMode === 'online') {
+      startOnlineAuction(idx);
+      return;
+    }
     await startAuction(idx);
   }
   render();
@@ -2483,6 +2550,7 @@ async function startTurn() {
   while (cur().bankrupt && guard++ < 8) G.turn = (G.turn + 1) % G.players.length;
   const p = cur();
   G.phase = 'roll'; G.doubles = 0; G.canRollAgain = false;
+  if (netMode === 'online') G.turnDeadline = Date.now() + TURN_TIMEOUT_MS;
   landingIdx = -1; hopId = null; statusText = '';
   save();
   render();
@@ -2552,6 +2620,7 @@ async function endTurn() {
   if (checkWin()) return;
   if (netMode === 'online') {
     G.phase = 'roll'; G.doubles = 0; G.canRollAgain = false;
+    G.turnDeadline = Date.now() + TURN_TIMEOUT_MS;
     save(); render();
     const np = cur();
     if (np.type === 'ai' && isHost()) setTimeout(() => startTurn(), 80);
@@ -2627,6 +2696,259 @@ function showNewspaper(mast, headline) {
 }
 
 // ---------------- Active Skills & Item Cards ----------------
+async function applySabotageAction(attacker, target, action) {
+  if (!action || !attacker || !target) return;
+  if (action.type === 'lhdn') {
+    sendToJail(target);
+    toast(`🕵️ ${esc(target.name)} 被举报进 LHDN！`);
+  } else if (action.type === 'review') {
+    const i = action.idx;
+    if (G.props[i]) {
+      G.props[i].badReview = 2;
+      log(`⭐ ${esc(attacker.name)} 给 ${esc(SQ[i].full || SQ[i].name)} 刷 1 星差评，2 轮租金减半！`, '#dc2626');
+      toast(`⭐ ${esc(SQ[i].name)} 遭到差评轰炸！`);
+    }
+  } else if (action.type === 'black') {
+    const i = action.idx;
+    if (G.props[i]) {
+      G.props[i].blacked = 2;
+      log(`🚫 ${esc(attacker.name)} 发黑料封杀 ${esc(SQ[i].full || SQ[i].name)}，2 轮无法收租！`, '#dc2626');
+      toast(`🚫 ${esc(SQ[i].name)} 遭黑料封杀！`);
+    }
+  } else if (action.type === 'buyout') {
+    const i = action.idx, cost = action.cost;
+    if (G.props[i] && G.props[i].owner === target.id && attacker.cash >= cost) {
+      attacker.cash -= cost;
+      target.cash += cost;
+      G.props[i].owner = attacker.id;
+      log(`🤝 ${esc(attacker.name)} 以 ${fmt(cost)} 强行并购了 ${esc(target.name)} 的 ${esc(SQ[i].full || SQ[i].name)}！`, attacker.color);
+      floatMoney(attacker, -cost); floatMoney(target, cost);
+      sfx('buy');
+      toast(`🤝 强行并购 ${esc(SQ[i].name)} 成功！`);
+    }
+  }
+}
+
+function startPendingCounter(attacker, target, label, action) {
+  G.pending = {
+    kind: 'counter',
+    id: Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+    attackerId: attacker.id, targetId: target.id, label, action,
+    expiresAt: Date.now() + COUNTER_MS,
+  };
+  log(`⚖️ 等待 ${esc(target.name)} 回应 ${esc(attacker.name)} 的「${label}」…`, '#7e22ce');
+  toast(`⚖️ 等待 ${esc(target.name)} 是否打出律师函…`);
+  save(); render(); renderPendingOnline();
+}
+
+async function resolveCounter(useLawyer) {
+  if (!G || !G.pending || G.pending.kind !== 'counter') return;
+  const pd = G.pending;
+  const attacker = byId(pd.attackerId);
+  const target = byId(pd.targetId);
+  clearPendingAndResetTimer();
+  const li = target ? target.items.indexOf('lawyer') : -1;
+  if (useLawyer && target && li >= 0) {
+    target.items.splice(li, 1);
+    log(`⚖️ ${esc(target.name)} 发出律师函，反制了 ${esc(attacker.name)} 的「${pd.label}」！`, '#7e22ce');
+    toast(`⚖️ ${esc(target.name)} 律师函反制！罚 ${esc(attacker.name)} 15K`);
+    await pay(attacker, 15000, target, '律师函反制罚单');
+  } else {
+    await applySabotageAction(attacker, target, pd.action);
+  }
+  save(); render(); renderPendingOnline(); checkWin();
+}
+
+async function resolveTrade(accept) {
+  if (!G || !G.pending || G.pending.kind !== 'trade') return;
+  const pd = G.pending;
+  const fromP = byId(pd.fromId), toP = byId(pd.toId);
+  clearPendingAndResetTimer();
+  if (accept && fromP && toP && !fromP.bankrupt && !toP.bankrupt) {
+    const validGive = pd.giveProps.every(i => G.props[i] && G.props[i].owner === fromP.id && !G.props[i].houses);
+    const validWant = pd.wantProps.every(i => G.props[i] && G.props[i].owner === toP.id && !G.props[i].houses);
+    const validCash = fromP.cash >= pd.giveCash && toP.cash >= pd.wantCash;
+    if (validGive && validWant && validCash) {
+      fromP.cash += pd.wantCash - pd.giveCash;
+      toP.cash += pd.giveCash - pd.wantCash;
+      pd.giveProps.forEach(i => { G.props[i].owner = toP.id; });
+      pd.wantProps.forEach(i => { G.props[i].owner = fromP.id; });
+      log(`🤝 ${esc(fromP.name)} 与 ${esc(toP.name)} 达成交易！`, '#15803d');
+      toast(`🤝 ${esc(fromP.name)} 与 ${esc(toP.name)} 交易成交！`);
+      sfx('buy');
+    } else {
+      log(`❌ 交易因资产变动自动取消`);
+      toast(`❌ 交易已失效`);
+    }
+  } else if (fromP && toP) {
+    log(`❌ ${esc(toP.name)} 拒绝了 ${esc(fromP.name)} 的交易报价（或超时/撤回）`);
+    toast(`❌ 交易已取消 / 被拒绝`);
+  }
+  save(); render(); renderPendingOnline(); checkWin();
+}
+
+function startOnlineAuction(idx) {
+  const sq = SQ[idx];
+  const startPrice = Math.round(sq.price * 0.5);
+  const step = sq.price >= 50000 ? 10000 : 5000;
+  G.pending = {
+    kind: 'auction',
+    id: Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+    idx, price: startPrice, step,
+    bidderId: null, passed: [],
+    expiresAt: Date.now() + AUCTION_MS,
+  };
+  log(`🔨 ${esc(sq.full || sq.name)} 进入全桌抢拍！（起拍 ${fmtK(startPrice)}）`, '#7a2e0e');
+  toast(`🔨 ${esc(sq.name)} 开始抢拍！`, 1800);
+  save(); render(); renderPendingOnline();
+}
+
+function placeAuctionBid(pid) {
+  if (!G || !G.pending || G.pending.kind !== 'auction') return;
+  const pd = G.pending;
+  const bp = byId(pid);
+  if (!bp || bp.bankrupt || pd.bidderId === pid) return;
+  const nextBid = pd.bidderId ? pd.price + pd.step : pd.price;
+  if (bp.cash < nextBid) return;
+  pd.price = nextBid;
+  pd.bidderId = pid;
+  pd.passed = (pd.passed || []).filter(x => x !== pid);
+  pd.expiresAt = Date.now() + AUCTION_EXTEND_MS;
+  toast(`🔨 ${esc(bp.name)} 出价 ${fmtK(nextBid)}！`, 1200);
+  sfx('coin');
+  save(); renderPendingOnline();
+}
+
+function passAuction(pid) {
+  if (!G || !G.pending || G.pending.kind !== 'auction') return;
+  const pd = G.pending;
+  pd.passed = pd.passed || [];
+  if (!pd.passed.includes(pid)) pd.passed.push(pid);
+  const nextBid = pd.bidderId ? pd.price + pd.step : pd.price;
+  const remain = active().filter(bp => bp.id !== pd.bidderId && !pd.passed.includes(bp.id) && bp.cash >= nextBid);
+  if (remain.length === 0) { finalizeAuction(); return; }
+  save(); renderPendingOnline();
+}
+
+async function finalizeAuction() {
+  if (!G || !G.pending || G.pending.kind !== 'auction') return;
+  const pd = G.pending;
+  const sq = SQ[pd.idx];
+  clearPendingAndResetTimer();
+  if (pd.bidderId) {
+    const w = byId(pd.bidderId);
+    if (w && !w.bankrupt && w.cash >= pd.price) {
+      w.cash -= pd.price;
+      G.props[pd.idx] = { owner: w.id, houses: 0, boost: 0 };
+      stampIdx = pd.idx; setTimeout(() => { stampIdx = -1; renderTiles(); }, 400);
+      log(`🔨 成交！${esc(w.name)} 以 ${fmtK(pd.price)} 拍下 ${esc(sq.full || sq.name)}！`, w.color);
+      floatMoney(w, -pd.price); sfx('buy');
+      if (sq.t === 'prop' && ownsGroup(w, sq.g)) { log(`🎯 ${esc(w.name)} 集齐 ${GROUPS[sq.g].name}！`, '#7a2e0e'); toast(`🎯 ${esc(w.name)} 集齐 ${GROUPS[sq.g].name}！`); }
+    }
+  } else {
+    log(`🔨 ${esc(sq.full || sq.name)} 无人出价，流拍。`);
+  }
+  save(); render(); renderPendingOnline(); checkWin();
+}
+
+function renderPendingOnline() {
+  const wrap = $('#online-pending');
+  if (!wrap) return;
+  if (netMode !== 'online' || !G || !G.pending) {
+    wrap.classList.add('hidden');
+    lastPendingKey = '';
+    return;
+  }
+  const pd = G.pending;
+  const me = myOnlinePlayer();
+  const totalMs = pd.kind === 'trade' ? TRADE_MS : pd.kind === 'counter' ? COUNTER_MS : AUCTION_MS;
+  const leftMs = Math.max(0, (pd.expiresAt || Date.now()) - Date.now());
+  const pct = Math.max(0, Math.min(100, leftMs / totalMs * 100));
+  const leftSec = Math.ceil(leftMs / 1000);
+  let key = pd.id;
+  if (pd.kind === 'auction') key = `${pd.id}:${pd.price}:${pd.bidderId || ''}:${(pd.passed || []).join(',')}`;
+  wrap.classList.remove('hidden');
+
+  if (key !== lastPendingKey) {
+    lastPendingKey = key;
+    if (pd.kind === 'auction') {
+      const sq = SQ[pd.idx];
+      const nextBid = pd.bidderId ? pd.price + pd.step : pd.price;
+      const leader = pd.bidderId ? byId(pd.bidderId) : null;
+      const bandColor = sq.t === 'prop' ? GROUPS[sq.g].color : '#475569';
+      const isLeader = me && pd.bidderId === me.id;
+      const hasPassed = me && (pd.passed || []).includes(me.id);
+      const canBid = me && !me.bankrupt && !isLeader && me.cash >= nextBid;
+      const canPass = me && !me.bankrupt && !isLeader && !hasPassed;
+      wrap.innerHTML = `<div class="op-box panel">
+        <div style="background:${bandColor};color:#fff;padding:6px 10px;border:2px solid #3b2a1a;display:flex;justify-content:space-between;align-items:center">
+          <b class="big">🔨 全桌抢拍：${esc(sq.full || sq.name)}</b>
+          <span id="op-sec">${leftSec}s</span>
+        </div>
+        <div class="op-bar"><i id="op-bar-fill" style="width:${pct}%"></i></div>
+        <div class="card-face">
+          <div>当前价：<b class="big" style="color:#b45309">${fmtK(pd.price)}</b>${leader ? ` · 领先：<b style="color:${leader.color}">${esc(leader.name)}</b>` : ' · 暂无出价'}</div>
+          <div>你的现金：<b>${me ? fmtK(me.cash) : '-'}</b>${isLeader ? ' <span style="color:#15803d">（你暂时领先）</span>' : hasPassed ? ' <span style="color:#64748b">（已放弃）</span>' : ''}</div>
+        </div>
+        <div style="display:flex;gap:8px;justify-content:center">
+          <button id="op-bid" class="pbtn green lg" ${canBid ? '' : 'disabled'}>🙋 出价 ${fmtK(nextBid)}</button>
+          <button id="op-pass" class="pbtn grey lg" ${canPass ? '' : 'disabled'}>放弃</button>
+        </div>
+      </div>`;
+      const bidBtn = $('#op-bid'), passBtn = $('#op-pass');
+      if (bidBtn) bidBtn.onclick = () => { if (me) placeAuctionBid(me.id); };
+      if (passBtn) passBtn.onclick = () => { if (me) passAuction(me.id); };
+    } else if (pd.kind === 'trade') {
+      const fromP = byId(pd.fromId), toP = byId(pd.toId);
+      const giveStr = [...pd.giveProps.map(i => esc(SQ[i].name)), pd.giveCash ? fmtK(pd.giveCash) : ''].filter(Boolean).join(' + ') || '无';
+      const wantStr = [...pd.wantProps.map(i => esc(SQ[i].name)), pd.wantCash ? fmtK(pd.wantCash) : ''].filter(Boolean).join(' + ') || '无';
+      const isTo = me && me.id === pd.toId;
+      const isFrom = me && me.id === pd.fromId;
+      wrap.innerHTML = `<div class="op-box panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #c9ae7a;padding-bottom:4px">
+          <b class="big" style="color:#7a2e0e">🤝 交易报价</b><span id="op-sec">${leftSec}s</span>
+        </div>
+        <div class="op-bar"><i id="op-bar-fill" style="width:${pct}%"></i></div>
+        <div class="card-face">
+          <div><b style="color:${fromP?.color || '#000'}">${esc(fromP?.name || '')}</b> 出：<b>${giveStr}</b></div>
+          <div>⇄ 换取 <b style="color:${toP?.color || '#000'}">${esc(toP?.name || '')}</b>：<b>${wantStr}</b></div>
+        </div>
+        <div style="display:flex;gap:8px;justify-content:center">
+          ${isTo ? `<button id="op-accept" class="pbtn green">✅ 成交</button><button id="op-reject" class="pbtn red">拒绝</button>`
+            : isFrom ? `<button id="op-cancel" class="pbtn grey">↩ 撤回报价</button>`
+            : `<span style="color:#6b4a22">等待 ${esc(toP?.name || '')} 决定…</span>`}
+        </div>
+      </div>`;
+      if ($('#op-accept')) $('#op-accept').onclick = () => resolveTrade(true);
+      if ($('#op-reject')) $('#op-reject').onclick = () => resolveTrade(false);
+      if ($('#op-cancel')) $('#op-cancel').onclick = () => resolveTrade(false);
+    } else if (pd.kind === 'counter') {
+      const attacker = byId(pd.attackerId), target = byId(pd.targetId);
+      const isTarget = me && me.id === pd.targetId;
+      wrap.innerHTML = `<div class="op-box panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #c9ae7a;padding-bottom:4px">
+          <b class="big" style="color:#7e22ce">⚖️ 律师函反制窗口</b><span id="op-sec">${leftSec}s</span>
+        </div>
+        <div class="op-bar"><i id="op-bar-fill" style="width:${pct}%"></i></div>
+        <div class="card-face">
+          <div><b style="color:${attacker?.color || '#000'}">${esc(attacker?.name || '')}</b> 对 <b style="color:${target?.color || '#000'}">${esc(target?.name || '')}</b> 使用了「<b>${esc(pd.label)}</b>」！</div>
+          <div>打出 <b>律师函</b> 可无效化并反罚对方 <b>RM15,000</b>！</div>
+        </div>
+        <div style="display:flex;gap:8px;justify-content:center">
+          ${isTarget ? `<button id="op-lawyer" class="pbtn red">⚖️ 发出律师函！</button><button id="op-take" class="pbtn grey">忍了</button>`
+            : `<span style="color:#6b4a22">等待 ${esc(target?.name || '')} 回应…</span>`}
+        </div>
+      </div>`;
+      if ($('#op-lawyer')) $('#op-lawyer').onclick = () => resolveCounter(true);
+      if ($('#op-take')) $('#op-take').onclick = () => resolveCounter(false);
+    }
+  } else {
+    const bar = $('#op-bar-fill'), sec = $('#op-sec');
+    if (bar) bar.style.width = pct + '%';
+    if (sec) sec.textContent = leftSec + 's';
+  }
+}
+
 async function checkCounter(attacker, target, label) {
   ensurePlayerExt(target);
   const li = target.items.indexOf('lawyer');
@@ -2675,14 +2997,12 @@ async function useSkill(p) {
     const cost = Math.round(SQ[pickIdx].price * 1.3);
     const oldOwner = byId(G.props[pickIdx].owner);
     p.skillCd = sk.cd;
+    if (netMode === 'online' && oldOwner.type === 'human' && oldOwner.netId !== myNetId && oldOwner.items.includes('lawyer')) {
+      startPendingCounter(p, oldOwner, '强行并购', { type: 'buyout', idx: pickIdx, cost });
+      return;
+    }
     if (!(await checkCounter(p, oldOwner, '强行并购'))) {
-      p.cash -= cost;
-      oldOwner.cash += cost;
-      G.props[pickIdx].owner = p.id;
-      log(`🤝 ${esc(p.name)} 以 ${fmt(cost)} 强行并购了 ${esc(oldOwner.name)} 的 ${esc(SQ[pickIdx].full || SQ[pickIdx].name)}！`, p.color);
-      floatMoney(p, -cost); floatMoney(oldOwner, cost);
-      sfx('buy');
-      toast(`🤝 强行并购 ${esc(SQ[pickIdx].name)} 成功！`);
+      await applySabotageAction(p, oldOwner, { type: 'buyout', idx: pickIdx, cost });
     }
   } else if (p.role === 'influencer') {
     const mode = await modal({
@@ -2713,9 +3033,12 @@ async function useSkill(p) {
       if (i === null || i === undefined) return;
       const target = byId(G.props[i].owner);
       p.skillCd = sk.cd;
+      if (netMode === 'online' && target.type === 'human' && target.netId !== myNetId && target.items.includes('lawyer')) {
+        startPendingCounter(p, target, '发黑料', { type: 'black', idx: i });
+        return;
+      }
       if (!(await checkCounter(p, target, '发黑料'))) {
-        G.props[i].blacked = 2;
-        log(`🚫 ${esc(p.name)} 发黑料封杀 ${esc(SQ[i].full || SQ[i].name)}，2 轮无法收租！`, '#dc2626');
+        await applySabotageAction(p, target, { type: 'black', idx: i });
       }
     }
   } else if (p.role === 'founder') {
@@ -2751,7 +3074,11 @@ async function useItem(p, idx) {
     if (!tid) return;
     p.items.splice(idx, 1); p.stats.sabotageCount++;
     const t = byId(tid);
-    if (!(await checkCounter(p, t, '举报 LHDN'))) { sendToJail(t); toast(`🕵️ ${esc(t.name)} 被举报进 LHDN！`); }
+    if (netMode === 'online' && t.type === 'human' && t.netId !== myNetId && t.items.includes('lawyer')) {
+      startPendingCounter(p, t, '举报 LHDN', { type: 'lhdn' });
+      return;
+    }
+    if (!(await checkCounter(p, t, '举报 LHDN'))) { await applySabotageAction(p, t, { type: 'lhdn' }); }
   } else if (key === 'grab') {
     if (!(G.phase === 'roll' || (G.phase === 'action' && G.canRollAgain))) { toast('请在掷骰前使用呼叫 Grab'); return; }
     const steps = await modal({ title: '🚗 呼叫 Grab（自选点数）', body: '', buttons: [1, 2, 3, 4, 5, 6].map(n => ({ label: `前进 ${n} 格`, c: 'green', v: n })).concat([{ label: '取消', c: 'grey', v: null }]) });
@@ -2772,9 +3099,12 @@ async function useItem(p, idx) {
     if (i === null || i === undefined) return;
     p.items.splice(idx, 1); p.stats.sabotageCount++;
     const target = byId(G.props[i].owner);
+    if (netMode === 'online' && target.type === 'human' && target.netId !== myNetId && target.items.includes('lawyer')) {
+      startPendingCounter(p, target, '差评轰炸', { type: 'review', idx: i });
+      return;
+    }
     if (!(await checkCounter(p, target, '差评轰炸'))) {
-      G.props[i].badReview = 2;
-      log(`⭐ ${esc(p.name)} 给 ${esc(SQ[i].full || SQ[i].name)} 刷 1 星差评，2 轮租金减半！`, '#dc2626');
+      await applySabotageAction(p, target, { type: 'review', idx: i });
     }
   } else if (key === 'audit') {
     if (!foes.length) return;
@@ -3075,6 +3405,8 @@ async function aiTurn(p) {
     await wait(450);
     await doRoll();
     if (G.phase === 'over' || p.bankrupt) break;
+    while (hasPending() && G.phase !== 'over') await wait(300);
+    if (G.phase === 'over' || p.bankrupt) break;
     await wait(1200);
   } while (G.canRollAgain && guard++ < 4);
   if (G.phase === 'over') return;
@@ -3155,6 +3487,9 @@ function getOnlineName() {
 function cleanupRoom() {
   if (roomChannel && sb) { sb.removeChannel(roomChannel); roomChannel = null; }
   clearInterval(roomPollTimer); roomPollTimer = null;
+  clearInterval(onlineTickTimer); onlineTickTimer = null;
+  lastPendingKey = '';
+  $('#online-pending')?.classList.add('hidden');
 }
 function subscribeRoom(code) {
   cleanupRoom();
@@ -3162,6 +3497,16 @@ function subscribeRoom(code) {
   roomChannel = sb.channel(`rich-room-${code}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'rich_rooms', filter: `code=eq.${code}` }, payload => {
       if (payload.new) onRoomUpdate(payload.new);
+    })
+    .on('broadcast', { event: 'emote' }, ({ payload }) => {
+      if (!G || !payload || payload.senderNetId === myNetId) return;
+      const txt = String(payload.text || '').slice(0, 24);
+      const name = String(payload.name || '玩家').slice(0, 12);
+      toast(`💬 ${esc(name)}：「${esc(txt)}」`, 2200);
+      log(`💬 ${esc(name)}：${esc(txt)}`);
+      sfx('click');
+      const el = document.getElementById('pp-' + payload.playerId);
+      if (el) { el.classList.add('shake'); setTimeout(() => el.classList.remove('shake'), 650); }
     })
     .subscribe(status => {
       if (status === 'SUBSCRIBED') setSbBadge(`🟢 已连接房间 ${code}`, true);
@@ -3237,6 +3582,7 @@ async function startOnlineGame() {
   const goalVal = +(document.getElementById('goal-select')?.value || GOAL);
   G = {
     v: 1, rev: 1, goal: goalVal, players, props: {}, turn: 0, round: 1, phase: 'roll', lastRoll: null, doubles: 0, canRollAgain: false,
+    pending: null, turnDeadline: Date.now() + TURN_TIMEOUT_MS,
     market: { epf: 100, stock: 100, crypto: 100, prev: null, hist: { epf: [100], stock: [100], crypto: [100] }, news: '' },
     decks: { chance: shuffle(CHANCE.map((_, i) => i)), fate: shuffle(FATE.map((_, i) => i)) },
     log: [{ text: `🎉 联机对局开始！先破 ${fmtK(goalVal)} 者胜。`, color: '#7a2e0e', r: 1 }], winner: null, started: Date.now(),
@@ -3254,14 +3600,169 @@ function renderWaiting(row) {
   $('#btn-start-online').classList.toggle('hidden', !host);
   $('#btn-start-online').disabled = players.length < 2;
   $('#wait-note').textContent = host ? `你是房主（${players.length}/4），人齐点“开始联机”` : `等待房主开始（${players.length}/4）…`;
-  $('#wait-players').innerHTML = players.map((p, k) => `<span style="padding:2px 8px;background:#fff;border:2px solid ${SEAT_COLORS[k].hex}">${p.type === 'ai' ? '🤖' : (p.netId === row.host_id ? '👑' : '🙋')} ${esc(p.name)}${p.netId === myNetId ? '（你）' : ''} · ${ROLES[p.role]?.name || ''}</span>`).join('');
+  $('#wait-players').innerHTML = players.map((p, k) => {
+    const canPick = p.netId === myNetId || (host && p.type === 'ai');
+    const roleUi = canPick
+      ? `<select data-wait-role="${esc(p.netId)}" class="wait-role-sel">${Object.entries(ROLES).map(([rk, rv]) => `<option value="${rk}" ${p.role === rk ? 'selected' : ''}>${rv.icon} ${rv.name}</option>`).join('')}</select>`
+      : ` · ${ROLES[p.role]?.icon || ''}${ROLES[p.role]?.name || ''}`;
+    return `<span style="padding:2px 8px;background:#fff;border:2px solid ${SEAT_COLORS[k].hex};display:inline-flex;align-items:center;gap:2px">${p.type === 'ai' ? '🤖' : (p.netId === row.host_id ? '👑' : '🙋')} ${esc(p.name)}${p.netId === myNetId ? '（你）' : ''}${roleUi}</span>`;
+  }).join('');
+  $('#wait-players').querySelectorAll('select[data-wait-role]').forEach(sel => {
+    sel.onchange = async () => {
+      if (!sb || !roomCode || !roomRow) return;
+      const targetId = sel.dataset.waitRole;
+      const nextPlayers = (roomRow.players || []).map(p => p.netId === targetId ? { ...p, role: sel.value } : p);
+      const { data, error } = await sb.from('rich_rooms').update({ players: nextPlayers, version: (roomRow.version || 1) + 1 }).eq('code', roomCode).select().single();
+      if (error) { toast('切换角色失败：' + error.message); return; }
+      if (data) onRoomUpdate(data);
+    };
+  });
 }
+function startOnlineTick() {
+  if (onlineTickTimer) clearInterval(onlineTickTimer);
+  onlineTickTimer = setInterval(onlineTick, 250);
+}
+
+async function autoPlayAfkTurn(p) {
+  if (!G || busy || aiRunning || hasPending() || G.phase === 'over') return;
+  lastAutoActAt = Date.now();
+  busy = true;
+  try {
+    if (G.phase === 'roll' || (G.phase === 'action' && G.canRollAgain)) {
+      log(`⏰ ${esc(p.name)} 超时，系统代为掷骰`, '#64748b');
+      await doRoll();
+      if (G.phase === 'over' || p.bankrupt || hasPending()) return;
+    }
+    if (G.phase === 'action' && !G.canRollAgain && !hasPending()) {
+      log(`⏰ ${esc(p.name)} 超时，自动结束回合`, '#64748b');
+      await endTurn();
+    }
+  } finally {
+    busy = false;
+    if (G) { save(); render(); }
+  }
+}
+
+function onlineTick() {
+  if (netMode !== 'online' || !G || G.phase === 'over') {
+    $('#online-pending')?.classList.add('hidden');
+    return;
+  }
+  const now = Date.now();
+  renderPendingOnline();
+  if (G.pending) {
+    const pd = G.pending;
+    if (pd.kind === 'auction' && isHost() && !resolvingPending) {
+      const sq = SQ[pd.idx];
+      const nextBid = pd.bidderId ? pd.price + pd.step : pd.price;
+      if (now - lastAiBidAt >= 1200) {
+        lastAiBidAt = now;
+        let bidPlaced = false, passChanged = false;
+        pd.passed = pd.passed || [];
+        for (const bp of active()) {
+          if (bp.type !== 'ai' || bp.id === pd.bidderId || pd.passed.includes(bp.id)) continue;
+          const cap = Math.round(sq.price * (bp.ai === 'wolf' ? 1.15 : bp.ai === 'smart' ? 0.95 : 0.7));
+          if (bp.cash >= nextBid && nextBid <= cap && bp.cash - nextBid >= 30000) {
+            placeAuctionBid(bp.id);
+            bidPlaced = true;
+            break;
+          } else {
+            pd.passed.push(bp.id);
+            passChanged = true;
+          }
+        }
+        if (!bidPlaced && passChanged) {
+          const remain = active().filter(bp => bp.id !== pd.bidderId && !pd.passed.includes(bp.id) && bp.cash >= nextBid);
+          if (remain.length === 0) {
+            resolvingPending = true;
+            finalizeAuction().finally(() => { resolvingPending = false; });
+            return;
+          }
+          save(); renderPendingOnline();
+        }
+      }
+      const remain = active().filter(bp => bp.id !== pd.bidderId && !(pd.passed || []).includes(bp.id) && bp.cash >= nextBid);
+      if (now >= pd.expiresAt || remain.length === 0) {
+        resolvingPending = true;
+        finalizeAuction().finally(() => { resolvingPending = false; });
+      }
+    } else if (pd.kind === 'trade' && now >= pd.expiresAt && !resolvingPending) {
+      const me = myOnlinePlayer();
+      if (isHost() || (now >= pd.expiresAt + 5000 && me && (me.id === pd.toId || me.id === pd.fromId))) {
+        resolvingPending = true;
+        resolveTrade(false).finally(() => { resolvingPending = false; });
+      }
+    } else if (pd.kind === 'counter' && now >= pd.expiresAt && !resolvingPending) {
+      const me = myOnlinePlayer();
+      if (isHost() || (now >= pd.expiresAt + 5000 && me && (me.id === pd.targetId || me.id === pd.attackerId))) {
+        resolvingPending = true;
+        resolveCounter(false).finally(() => { resolvingPending = false; });
+      }
+    }
+    return;
+  }
+
+  // Normal turn 45s AFK countdown
+  if (!G.turnDeadline) {
+    if (isHost()) G.turnDeadline = now + TURN_TIMEOUT_MS;
+    else return;
+  }
+  const left = Math.max(0, Math.ceil((G.turnDeadline - now) / 1000));
+  const tEl = $('#turn-timer');
+  if (tEl) {
+    tEl.textContent = `⏱ ${left}s`;
+    tEl.classList.toggle('urgent', left <= 10);
+  }
+  const overdue = now - G.turnDeadline;
+  if (overdue <= 0) return;
+
+  const p = cur();
+  if (isMyHumanTurn() && !busy && now - lastAutoActAt > 2000) {
+    autoPlayAfkTurn(p);
+    return;
+  }
+  if (isHost() && !busy && !aiRunning && overdue > 2000 && now - lastAutoActAt > 2500) {
+    if (p.type === 'ai' && G.phase === 'roll') {
+      lastAutoActAt = now;
+      aiRunning = true;
+      aiTurn(p).finally(() => { aiRunning = false; });
+    } else {
+      autoPlayAfkTurn(p);
+    }
+    return;
+  }
+  // Host failover if host appears disconnected
+  const stuck = (p.type === 'human' && overdue > 8000) || (p.type === 'ai' && overdue > 12000);
+  if (!isHost() && stuck && sb && roomCode && roomRow && now - lastHostFailoverAt > 10000) {
+    const hostId = roomRow.host_id;
+    const candidates = active().filter(x => x.type === 'human' && x.netId && x.netId !== hostId);
+    if (candidates.length && candidates[0].netId === myNetId) {
+      lastHostFailoverAt = now;
+      sb.from('rich_rooms').update({ host_id: myNetId }).eq('code', roomCode).select().single().then(({ data }) => {
+        if (data) {
+          roomRow = data;
+          toast('👑 原房主超时，已自动接管房主');
+          G.turnDeadline = Date.now() + TURN_TIMEOUT_MS;
+          save(); render();
+        }
+      });
+    }
+  }
+}
+
 function onRoomUpdate(row) {
+  const prevHost = roomRow && roomRow.host_id;
   roomRow = row;
+  if (prevHost && prevHost !== myNetId && row.host_id === myNetId && row.status === 'playing') {
+    toast('👑 你已成为本局房主');
+  }
   if (row.status === 'waiting') { renderWaiting(row); return; }
   if (row.status === 'playing' && row.state) {
     const entering = $('#game').classList.contains('hidden');
-    if (!entering && G && (row.state.rev || 0) <= (G.rev || 0)) return;
+    if (!entering && G && (row.state.rev || 0) <= (G.rev || 0)) {
+      startOnlineTick();
+      return;
+    }
     G = row.state;
     if (entering) {
       lastSeenLog = G.log.length;
@@ -3271,16 +3772,18 @@ function onRoomUpdate(row) {
       showGame();
     }
     render();
+    renderPendingOnline();
+    startOnlineTick();
     const p = cur();
     const tKey = `${G.round}:${G.turn}:${G.phase}`;
     if (G.phase === 'over') {
       if (tKey !== lastOnlineTurnKey) { lastOnlineTurnKey = tKey; showResults(); }
       return;
     }
-    if (p.type === 'ai' && isHost() && G.phase === 'roll' && !aiRunning) {
+    if (p.type === 'ai' && isHost() && G.phase === 'roll' && !aiRunning && !hasPending()) {
       aiRunning = true;
       aiTurn(p).finally(() => { aiRunning = false; });
-    } else if (isMyHumanTurn() && G.phase === 'roll' && tKey !== lastOnlineTurnKey) {
+    } else if (isMyHumanTurn() && G.phase === 'roll' && tKey !== lastOnlineTurnKey && !hasPending()) {
       lastOnlineTurnKey = tKey;
       toast(`轮到你了！${esc(p.name)}`, 2200);
     }
@@ -3394,6 +3897,11 @@ document.addEventListener('click', e => {
     toast(`💬 ${esc(sender.name)}：「${txt}」`, 2200);
     log(`💬 ${esc(sender.name)}：${txt}`);
     sfx('click');
+    const el = document.getElementById('pp-' + sender.id);
+    if (el) { el.classList.add('shake'); setTimeout(() => el.classList.remove('shake'), 650); }
+    if (netMode === 'online' && roomChannel) {
+      roomChannel.send({ type: 'broadcast', event: 'emote', payload: { playerId: sender.id, name: sender.name, text: txt, senderNetId: myNetId } });
+    }
     return;
   }
   const skBtn = e.target.closest('[data-skill]');
@@ -3440,7 +3948,8 @@ $('#btn-copy-link').onclick = () => {
 };
 $('#hud-room').onclick = () => {
   if (!roomCode) return;
-  navigator.clipboard?.writeText(roomCode).then(() => toast(`已复制房间号：${roomCode}`));
+  const url = `${location.origin}${location.pathname}?room=${roomCode}`;
+  navigator.clipboard?.writeText(url).then(() => toast(`已复制邀请链接（${roomCode}）`), () => toast(`房间号：${roomCode}`));
 };
 $('#join-code').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom(); });
 
