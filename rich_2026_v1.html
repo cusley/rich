@@ -273,14 +273,95 @@
   .np-card .np-head { font-size: 20px; font-weight: bold; }
   @keyframes npPop { 0% { transform: scale(.65) rotate(-5deg); opacity: 0; } 100% { transform: scale(1) rotate(0deg); opacity: 1; } }
 
-  /* Quick emote bar */
+  /* ---------- 2D Side-Scrolling Richman Street View (Zoomed Camera) ---------- */
+  #street-view {
+    --S: min(calc(100dvh - 56px), calc(100vw - 424px));
+    width: var(--S); height: var(--S); min-width: 640px; min-height: 640px; flex-shrink: 0;
+    display: flex; flex-direction: column; overflow: hidden; position: relative;
+    border: 4px solid #a5703f;
+    box-shadow: 0 22px 60px rgba(0,0,0,.72), inset 0 0 0 2px rgba(250,204,21,.45);
+    background: linear-gradient(180deg, #1d4ed8 0%, #38bdf8 48%, #bae6fd 62%, #4ade80 62%, #16a34a 70%, #334155 70%);
+    image-rendering: pixelated;
+  }
+  .sv-top {
+    height: 44px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 12px; background: rgba(15,23,42,.82); border-bottom: 2px solid #facc15; z-index: 6;
+  }
+  .sv-top .sv-actor { display: flex; align-items: center; gap: 8px; color: #fff; }
+  .sv-stage {
+    flex: 1; position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end;
+  }
+  .sv-cloud {
+    position: absolute; top: 18px; width: 64px; height: 22px; background: rgba(255,255,255,.78);
+    box-shadow: 16px -8px 0 rgba(255,255,255,.78), 32px 0 0 rgba(255,255,255,.78);
+    pointer-events: none; animation: svCloud 26s linear infinite;
+  }
+  @keyframes svCloud { from { left: -120px; } to { left: calc(100% + 120px); } }
+  .sv-strip {
+    display: grid; grid-template-columns: repeat(7, 1fr); align-items: flex-end; gap: 4px;
+    padding: 0 10px; z-index: 2;
+  }
+  .sv-slot {
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+    position: relative; min-width: 0; transition: transform .2s ease;
+  }
+  .sv-slot.is-cur { transform: translateY(-6px); z-index: 4; }
+  .sv-sign {
+    width: 100%; text-align: center; padding: 3px 2px; margin-bottom: 4px;
+    background: var(--sc, #475569); color: #fff; text-shadow: 1px 1px 0 #000;
+    border: 2px solid #1e160d; box-shadow: 0 3px 0 rgba(0,0,0,.45);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px;
+  }
+  .sv-slot.is-cur .sv-sign { border-color: #facc15; box-shadow: 0 0 12px rgba(250,204,21,.75), 0 3px 0 #000; }
+  .sv-bldg-wrap {
+    height: 118px; display: flex; align-items: flex-end; justify-content: center; position: relative;
+  }
+  .sv-bldg-wrap img.sv-b { width: 92px; height: 92px; image-rendering: pixelated; filter: drop-shadow(0 4px 0 rgba(0,0,0,.35)); }
+  .sv-bldg-wrap img.sv-p { width: 40px; height: 40px; image-rendering: pixelated; }
+  .sv-owner-tag {
+    position: absolute; top: 2px; right: -2px; padding: 1px 4px; font-size: 10px;
+    color: #fff; border: 1px solid #000; text-shadow: 1px 1px 0 #000; white-space: nowrap;
+  }
+  .sv-badges { position: absolute; top: 2px; left: -2px; display: flex; flex-direction: column; gap: 2px; }
+  .sv-badges span { background: #dc2626; color: #fff; font-size: 10px; padding: 0 3px; border: 1px solid #000; }
+  .sv-road {
+    height: 148px; flex-shrink: 0; position: relative; display: grid; grid-template-columns: repeat(7, 1fr);
+    gap: 4px; padding: 10px 10px 0;
+    background:
+      url('Assets/tiles/modern-exteriors/modern-exteriors-lite/sprites/road_line_h.png') 0 58% / 48px 48px repeat-x,
+      url('Assets/tiles/modern-exteriors/modern-exteriors-lite/sprites/asphalt.png') 0 0 / 32px 32px repeat;
+    border-top: 6px solid #cbd5e1;
+    image-rendering: pixelated;
+  }
+  .sv-tile {
+    height: 92px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+    padding: 4px; background: rgba(15,23,42,.45); border: 2px dashed rgba(255,255,255,.22);
+    color: #fef08a; text-shadow: 1px 1px 0 #000;
+  }
+  .sv-tile.is-cur { background: rgba(250,204,21,.22); border: 3px solid #facc15; box-shadow: inset 0 0 18px rgba(250,204,21,.45); }
+  .sv-tile .sv-price { color: #fde68a; font-size: 12px; }
+  .sv-hero {
+    position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; pointer-events: none; z-index: 5;
+  }
+  .sv-hero img.sv-pawn { width: 58px; height: 58px; image-rendering: pixelated; filter: drop-shadow(0 6px 0 rgba(0,0,0,.55)); }
+  .sv-hero.hop img.sv-pawn { animation: svHop .36s ease-out; }
+  @keyframes svHop { 0% { transform: translateY(0); } 45% { transform: translateY(-28px) scale(1.06); } 100% { transform: translateY(0); } }
+  .sv-caption {
+    min-height: 54px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+    padding: 8px 14px; text-align: center; font-size: 16px; color: #fef08a;
+    background: rgba(15,23,42,.92); border-top: 3px solid #facc15; z-index: 6;
+  }
+
+  /* Quick emote bar — collapsed by default for clean hierarchy */
   #emote-bar {
     position: fixed; left: 10px; bottom: 10px; z-index: 44;
-    display: flex; gap: 4px; flex-wrap: wrap; max-width: 260px;
+    display: flex; gap: 4px; flex-wrap: wrap; align-items: center; max-width: 300px;
   }
+  #emote-list { display: flex; gap: 4px; flex-wrap: wrap; }
   #emote-bar button {
-    background: rgba(15,23,42,.88); color: #fef08a; border: 1.5px solid #facc15;
-    padding: 2px 6px; cursor: pointer; font-size: 11px;
+    background: rgba(15,23,42,.9); color: #fef08a; border: 1.5px solid #facc15;
+    padding: 3px 7px; cursor: pointer; font-size: 12px;
   }
   #emote-bar button:hover { background: #334155; }
   .house { display: inline-flex; flex-direction: column; }
@@ -617,6 +698,7 @@
     <span class="chip hidden overheat-chip" id="hud-overheat">🔥 经济过热 ×2</span>
     <div class="marquee"><span id="hud-marquee">📰 欢迎来到《百万富翁 2026》！先破目标者成为大马首富！</span></div>
     <span class="spacer"></span>
+    <button class="pbtn sm blue" id="btn-view" title="切换全图 / 放大街景">🏙 街景</button>
     <button class="pbtn sm blue" id="btn-speed">⏩ 1×</button>
     <button class="pbtn sm yellow" id="btn-music" title="背景音乐">🎵</button>
     <button class="pbtn sm grey" id="btn-sound">🔊</button>
@@ -627,6 +709,7 @@
   <div id="stage">
     <div class="side" id="side-left"></div>
     <div id="board"></div>
+    <div id="street-view" class="hidden"></div>
     <div class="side" id="side-right"></div>
   </div>
 </div>
@@ -648,11 +731,14 @@
 <div id="tile-tip" class="hidden"></div>
 <div id="newspaper" class="hidden"></div>
 <div id="emote-bar" class="hidden">
-  <button data-emote="够力咯!">够力咯</button>
-  <button data-emote="老板买单!">老板买单</button>
-  <button data-emote="快点啦!">快点啦</button>
-  <button data-emote="Huat啊!">Huat啊</button>
-  <button data-emote="Sian...">Sian</button>
+  <button id="emote-toggle" type="button">💬 表情</button>
+  <div id="emote-list" class="hidden">
+    <button data-emote="够力咯!">够力咯</button>
+    <button data-emote="老板买单!">老板买单</button>
+    <button data-emote="快点啦!">快点啦</button>
+    <button data-emote="Huat啊!">Huat啊</button>
+    <button data-emote="Sian...">Sian</button>
+  </div>
 </div>
 <div id="log-drawer" class="panel-dark hidden">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
@@ -1340,6 +1426,9 @@ function render() {
   $('#hud-round').textContent = `第 ${G.round} 轮`;
   $('#hud-goal').textContent = `目标 ${fmtK(G.goal || GOAL)}`;
   $('#hud-overheat')?.classList.toggle('hidden', !G.overheat);
+  if (typeof renderStreetView === 'function' && viewMode === 'street') renderStreetView();
+  const vb = $('#btn-view');
+  if (vb) vb.textContent = viewMode === 'street' ? '🗺 全图' : '🏙 街景';
   const mq = $('#hud-marquee');
   if (mq && G.market && G.market.news) mq.textContent = `📰 ${G.market.news}  ·  EPF ${G.market.epf.toFixed(0)} / 美股 ${G.market.stock.toFixed(0)} / 加密 ${G.market.crypto.toFixed(0)}`;
   $('#emote-bar')?.classList.remove('hidden');
@@ -1768,7 +1857,7 @@ async function animateDice(spinOpts = null) {
     for (let k = 0; k < 8; k++) {
       const d1 = document.getElementById('die1'), d2 = document.getElementById('die2');
       if (d1) d1.src = dieSrc(rint(1, 6)); if (d2) d2.src = dieSrc(rint(1, 6));
-      await wait(55);
+      await wait(110);
     }
     rollingDice = false;
   }
@@ -1877,28 +1966,125 @@ function bindDiceControls() {
   document.addEventListener('pointercancel', finishDrag);
 }
 
+let viewMode = 'board'; // 'board' | 'street'
+let svCaption = '';
+let svHop = false;
+let svAutoTimer = null;
+
+function setViewMode(mode) {
+  viewMode = mode;
+  const b = $('#board'), sv = $('#street-view');
+  if (!b || !sv) return;
+  b.classList.toggle('hidden', mode === 'street');
+  sv.classList.toggle('hidden', mode !== 'street');
+  const vb = $('#btn-view');
+  if (vb) vb.textContent = mode === 'street' ? '🗺 全图' : '🏙 街景';
+  if (mode === 'street' && G) renderStreetView();
+}
+
+function svBuildingImg(sq, i) {
+  if (sq.t === 'go') return `<img class="sv-b" src="${BLDG}bakery.png" alt="">`;
+  if (sq.t === 'park') return `<img class="sv-b" src="${BLDG}cafe.png" alt="">`;
+  if (sq.t === 'jail' || sq.t === 'gojail') return `<img class="sv-p" src="${CITY}street_lamp.png" alt=""><img class="sv-p" src="${CITY}fountain_0.png" alt="">`;
+  if (sq.t === 'chance' || sq.t === 'fate') return `<img class="sv-p" src="${CITY}tree_round.png" alt=""><img class="sv-p" src="${CITY}street_lamp.png" alt="">`;
+  if (sq.t === 'tax') return `<img class="sv-p" src="${CITY}fountain_0.png" alt="">`;
+  if (sq.t === 'plat') return `<img class="sv-b" src="${BLDG}flower-shop.png" alt="">`;
+  if (sq.t === 'util') return `<img class="sv-b" src="${BLDG}bakery.png" alt="">`;
+  const picks = ['cafe.png', 'bakery.png', 'flower-shop.png'];
+  return `<img class="sv-b" src="${BLDG}${picks[i % picks.length]}" alt="">`;
+}
+
+function renderStreetView() {
+  const el = $('#street-view'); if (!el || !G) return;
+  const p = cur();
+  const center = p.pos;
+  const slots = [];
+  for (let off = -3; off <= 3; off++) {
+    const idx = (center + off + 40) % 40;
+    const sq = SQ[idx];
+    const st = G.props[idx];
+    const owner = st ? byId(st.owner) : null;
+    const sc = sq.t === 'prop' ? GROUPS[sq.g].color : sq.t === 'plat' ? '#0ea5e9' : sq.t === 'util' ? '#16a34a' : sq.t === 'go' ? '#15803d' : sq.t === 'park' ? '#d97706' : '#475569';
+    const badges = [];
+    if (st && st.mortgaged) badges.push('押');
+    if (st && st.blacked > 0) badges.push('黑料');
+    if (st && st.badReview > 0) badges.push('1★');
+    if (st && st.promo > 0) badges.push('+40%');
+    if (G.roadblocks && G.roadblocks[idx]) badges.push('🚧');
+    slots.push({ off, idx, sq, st, owner, sc, badges });
+  }
+  const curSq = SQ[center];
+  const cap = svCaption || `当前位置：<b>${esc(curSq.full || curSq.name)}</b>`;
+  el.innerHTML = `
+    <div class="sv-top">
+      <div class="sv-actor">${playerPortrait(p, 28)} <b>${esc(p.name)}</b> · ${ROLES[p.role].icon}${ROLES[p.role].name}</div>
+      <div style="color:#fde68a">第 ${G.round} 轮 · ${fmtK(p.cash)}</div>
+    </div>
+    <div class="sv-stage">
+      <div class="sv-cloud" style="top:18px;animation-delay:-2s"></div>
+      <div class="sv-cloud" style="top:54px;animation-delay:-14s;opacity:.55"></div>
+      <div class="sv-strip">
+        ${slots.map(s => `<div class="sv-slot ${s.off === 0 ? 'is-cur' : ''}">
+          <div class="sv-sign" style="--sc:${s.sc}">${esc(s.sq.name)}</div>
+          <div class="sv-bldg-wrap">
+            ${svBuildingImg(s.sq, s.idx)}
+            ${s.owner ? `<span class="sv-owner-tag" style="background:${s.owner.color}">${esc(s.owner.name)}</span>` : ''}
+            ${s.badges.length ? `<div class="sv-badges">${s.badges.map(b => `<span>${b}</span>`).join('')}</div>` : ''}
+          </div>
+        </div>`).join('')}
+      </div>
+      <div class="sv-road">
+        ${slots.map(s => `<div class="sv-tile ${s.off === 0 ? 'is-cur' : ''}">
+          <div class="sv-price">${BUYABLE.has(s.sq.t) ? (s.owner ? '租' + rentPreview(s.idx) : fmtK(s.sq.price)) : (s.sq.t === 'tax' ? '-' + fmtK(s.sq.amount) : '')}</div>
+        </div>`).join('')}
+        <div class="sv-hero ${svHop ? 'hop' : ''}">
+          <img class="sv-pawn" src="${pieceSrc(p.colorKey)}" alt="">
+        </div>
+      </div>
+    </div>
+    <div class="sv-caption">${cap}</div>`;
+}
+
 async function moveBy(p, n) {
   let passes = 0;
+  clearTimeout(svAutoTimer);
+  svCaption = `🎲 <b>${esc(p.name)}</b> 前进 <b>${n}</b> 格！`;
+  setViewMode('street');
+  await wait(350);
   for (let k = 0; k < n; k++) {
     p.pos = (p.pos + 1) % 40;
     if (p.pos === 0) passes++;
     hopId = p.id; trailIdx = p.pos; landingIdx = -1;
+    svHop = true;
+    svCaption = `🚶 <b>${esc(p.name)}</b> → 「${esc(SQ[p.pos].full || SQ[p.pos].name)}」（${k + 1}/${n}）`;
     sfx('step');
     renderTiles();
-    await wait(220);
+    renderStreetView();
+    await wait(450);
+    svHop = false;
+    if (p.pos === 0) {
+      svCaption = `💰 经过起点！领薪水！`;
+      renderStreetView();
+      await wait(320);
+    }
     if (G.roadblocks && G.roadblocks[p.pos]) {
       const setter = G.roadblocks[p.pos];
       delete G.roadblocks[p.pos];
       log(`🚧 ${esc(p.name)} 踩到 ${esc(byId(setter)?.name || '路障')} 放的「半夜爆胎」路障，被迫原地停下！`, '#d97706');
       toast(`🚧 半夜爆胎！${esc(p.name)} 强制停下！`, 2600);
+      svCaption = `🚧 半夜爆胎！强制停在「${esc(SQ[p.pos].full || SQ[p.pos].name)}」！`;
+      renderStreetView();
       sfx('bad');
-      await wait(380);
+      await wait(900);
       break;
     }
   }
   trailIdx = -1; landingIdx = p.pos;
+  svCaption = `📍 到达 <b>「${esc(SQ[p.pos].full || SQ[p.pos].name)}」</b>`;
   render();
+  await wait(650);
   for (let k = 0; k < passes; k++) await onPassGo(p);
+  svAutoTimer = setTimeout(() => { if (!isModalOpen()) setViewMode('board'); }, 1200 * speed);
 }
 async function moveTo(p, idx, collectGo = true) {
   const steps = (idx - p.pos + 40) % 40;
@@ -2871,29 +3057,32 @@ async function aiManage(p) {
 }
 
 async function aiTurn(p) {
+  setViewMode('board');
   setStatus(`🤖 ${esc(p.name)} 思考中…`);
-  await wait(550);
+  await wait(1000);
   await aiManage(p);
   if (G.phase === 'over') return;
   if (p.inJail) {
-    if (p.jailCards) { p.jailCards--; p.inJail = false; p.jailTries = 0; log(`🧑‍💼 ${esc(p.name)} 请会计师搞定查账！`, '#15803d'); render(); await wait(300); }
+    if (p.jailCards) { p.jailCards--; p.inJail = false; p.jailTries = 0; log(`🧑‍💼 ${esc(p.name)} 请会计师搞定查账！`, '#15803d'); render(); await wait(700); }
     else if (p.ai !== 'chill' && p.cash > 80000 && SQ.some((s, i) => BUYABLE.has(s.t) && !G.props[i])) {
       if (await pay(p, JAIL_FINE, null, 'LHDN 罚款')) { p.inJail = false; p.jailTries = 0; }
-      await wait(300);
+      await wait(700);
     }
   }
   let guard = 0;
   do {
     setStatus(`🤖 ${esc(p.name)} 掷骰中…`);
+    await wait(450);
     await doRoll();
     if (G.phase === 'over' || p.bankrupt) break;
-    await wait(350);
+    await wait(1200);
   } while (G.canRollAgain && guard++ < 4);
   if (G.phase === 'over') return;
   if (!p.bankrupt) await aiManage(p);
   if (G.phase === 'over') return;
   setStatus('');
-  await wait(450);
+  setViewMode('board');
+  await wait(750);
   await endTurn();
 }
 
@@ -3159,6 +3348,8 @@ function exitToLobby() {
   $('#handover').classList.add('hidden');
   $('#game').classList.add('hidden');
   $('#lobby').classList.remove('hidden');
+  clearTimeout(svAutoTimer);
+  setViewMode('board');
   $('#log-drawer').classList.add('hidden'); logOpen = false;
   $('#emote-bar')?.classList.add('hidden');
   $('#tile-tip')?.classList.add('hidden');
@@ -3225,6 +3416,8 @@ document.addEventListener('keydown', e => {
 $('#m-peek').onclick = peekBoard;
 $('#peek-return').onclick = unpeek;
 $('#btn-speed').onclick = () => { speed = speed === 1 ? 0.5 : 1; savePrefs(); sfx('click'); render(); };
+$('#btn-view').onclick = () => { sfx('click'); setViewMode(viewMode === 'street' ? 'board' : 'street'); };
+$('#emote-toggle').onclick = () => { $('#emote-list').classList.toggle('hidden'); };
 $('#btn-sound').onclick = () => { soundOn = !soundOn; savePrefs(); sfx('click'); render(); };
 $('#btn-log').onclick = e => { e.stopPropagation(); logOpen = !logOpen; $('#log-drawer').classList.toggle('hidden', !logOpen); renderLogDrawer(); render(); };
 $('#log-close').onclick = () => { logOpen = false; $('#log-drawer').classList.add('hidden'); };
